@@ -58,7 +58,6 @@ export const POOLS = {
   easy: { dot: 3, duo: 5, tri: 5, bend: 7, square: 6, ell: 5, jay: 5, tee: 5, ess: 3, zed: 3, quad: 4 },
   mid: { dot: 2, duo: 3, tri: 5, bend: 6, square: 6, ell: 6, jay: 6, tee: 6, ess: 4, zed: 4, quad: 4, five: 2, bigL: 3, you: 2, pee: 4, plus: 1.5, stairs: 1.5, brick: 3 },
   hard: { dot: 1.5, duo: 2, tri: 4, bend: 5, square: 6, ell: 6, jay: 6, tee: 6, ess: 4, zed: 4, quad: 5, five: 4, bigL: 5, you: 3, pee: 5, plus: 2, stairs: 2, brick: 6, slab: 2 },
-  tough4: { dot: 1, duo: 2, tri: 4, bend: 5, square: 6, ell: 7, jay: 7, tee: 6, ess: 5, zed: 5, quad: 6, pee: 2.5, bigL: 1.5, you: 1 },
   abyss: { dot: 1, tri: 3, bend: 4, square: 5, ell: 5, jay: 5, tee: 5, ess: 4, zed: 4, quad: 5, five: 4, bigL: 4, you: 2, pee: 5, plus: 2, stairs: 2, brick: 6, slab: 3, tower: 2, hook: 4, step: 4, corner: 4, arch: 3, wedge: 4, cube: 4 },
   deep: { dot: 2, duo: 3, tri: 4, bend: 5, square: 5, ell: 5, jay: 5, tee: 5, ess: 3, zed: 3, quad: 5, five: 3, bigL: 3, pee: 4, brick: 5, slab: 2, post: 3, tower: 1.5, hook: 4, step: 2.5, corner: 3, arch: 2, wedge: 2.5, cube: 2 },
 };

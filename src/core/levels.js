@@ -1,4 +1,4 @@
-// The 140 adventure levels, 20 per world. Boards are generated from a fixed seed per level, so every attempt starts from the same cube.
+// The adventure levels, 20 per world: 100 in the five main worlds, plus two seasonal worlds that are numbered and counted apart. Boards are generated from a fixed seed per level, so every attempt starts from the same cube.
 import { COLORS } from './game.js';
 import { makeRng } from './rng.js';
 import TUNE from './tune.json' with { type: 'json' };
@@ -12,6 +12,14 @@ export const WORLDS = [
   { id: 'xmas', name: 'Winterlight', sub: 'A Christmas village full of presents. Slice a gift to open it: points, power-ups or Surge inside.', fest: 'Christmas' },
   { id: 'newyear', name: 'Midnight', sub: 'New Year on the rooftops. Slice a rocket and it launches, blasting its whole column clear.', fest: 'New Year' },
 ];
+
+// Seasonal worlds open every year from 1 December to 15 January.
+const SEASON_END = 15;
+/** Days left in the season including today, or 0 when it is closed. */
+export function seasonLeft(d = new Date()) {
+  const m = d.getMonth(), day = d.getDate();
+  return m === 11 ? 31 - day + 1 + SEASON_END : m === 0 && day <= SEASON_END ? SEASON_END - day + 1 : 0;
+}
 
 // n size, h height, s footprint, f prefilled share per layer (bottom first), g goals, lim = limited moves,
 // ice/bomb/gem/vine/bub/hole = how many are on the board at the start, extra = more game settings
@@ -178,7 +186,7 @@ const N = [
 export const LEVELS = [...F, ...O, ...S, ...E, ...B, ...X, ...N].map((l, i) => {
   const world = Math.floor(i / 20);
   const t = TUNE[i] || {};
-  return { ...l, id: i + 1, world, idx: i % 20, limit: l.lim ? t.limit ?? 99 : 0, star3: t.star3 ?? 30, star2: t.star2 ?? 50 };
+  return { ...l, id: i + 1, world, idx: i % 20, fest: !!WORLDS[world].fest, num: WORLDS[world].fest ? (i % 20) + 1 : i + 1, limit: l.lim ? t.limit ?? 99 : 0, star3: t.star3 ?? 30, star2: t.star2 ?? 50 };
 });
 
 function presetFor(l) {

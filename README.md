@@ -8,10 +8,10 @@ A 3D glass block puzzle for the browser. Fill a flat layer of the cube and a bla
 - **Classic**: Beginner (4×4×4), Medium (5×5×5) and Expert (6×6×6 with multi-layer pieces). Levels rise as you slice, shapes get harder, and short dares pay out power-ups.
 - **Gem rush**: the same three sizes with glowing gems worth 500 points each, which also push your combo up.
 - **Daily cube**: one seeded cube per day, with a streak.
-- **Adventure**: 140 levels in seven worlds, each with its own rule, scenery, block material, song and sounds.
+- **Adventure**: 100 levels in five worlds, plus two seasonal worlds of 20 levels, each with its own rule, scenery, block material, song and sounds.
   - Mosswood: creeping vines. Coral Deep: bubbles that float up. Starfall: black holes that swallow neighbours.
   - Emberforge: magma that melts down a layer at a time. Brasswork: gears that make whole layers turn.
-  - Winterlight (Christmas): presents to open. Midnight (New Year): rockets that clear their column.
+  - Seasonal, open 1 December to 15 January and not counted in the level total: Winterlight (Christmas) has presents to open, Midnight (New Year) has rockets that clear their column.
 
 In the endless modes a **lifeline** turns up two or three times a game: just before you run out of room you get a golden piece cut to finish a layer.
 
@@ -33,6 +33,7 @@ Press `` ` `` in the game for a command box, or type `dev.help()` in the browser
 npm install
 npm run dev     # http://localhost:8961
 npm test        # build, rules tests, then a real browser playing with the mouse
+node tools/endless.mjs  # how long endless games last for a hasty bot and one that plans ahead
 npm run tune    # the bot plays every level and rewrites star targets and move limits
 GPU=1 npm run shots -- title classic l30 clear --tag review
 ```

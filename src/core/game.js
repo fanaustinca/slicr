@@ -29,7 +29,7 @@ export class Game {
    *      goals {type: amount}, moves, preset(game), vineEvery, vineGrow, vineCap, holeEvery, powers, ramp
    */
   constructor(cfg, seed = (Math.random() * 2 ** 32) >>> 0) {
-    this.cfg = { pool: 'easy', help: 0.6, gemRate: 0, bombRate: 0, iceRate: 0, bubbleRate: 0, magmaRate: 0, gearRate: 0, giftRate: 0, rocketRate: 0, magmaEvery: 0, gearEvery: 0, rescues: 0, shape: 'square', vineEvery: 0, vineGrow: 1, vineCap: 99, holeEvery: 0, goals: null, moves: 0, ramp: false, ...cfg };
+    this.cfg = { pool: 'easy', help: 0.6, gemRate: 0, bombRate: 0, iceRate: 0, bubbleRate: 0, magmaRate: 0, gearRate: 0, giftRate: 0, rocketRate: 0, magmaEvery: 0, gearEvery: 0, rescues: 0, shape: 'square', vineEvery: 0, vineGrow: 1, vineCap: 99, holeEvery: 0, goals: null, moves: 0, ramp: false, levelStep: 3, levelPieces: 12, helpDrop: 0.07, poolSpan: 8, mercyDrop: 1, dripFrom: 4, dripEvery: 9, dripGrow: 5, ...cfg };
     this.n = cfg.n; this.h = cfg.h ?? cfg.n;
     this.seed = seed; this.rng = makeRng(seed);
     const n = this.n, fp = FOOTPRINTS[this.cfg.shape];
@@ -96,7 +96,7 @@ export class Game {
     for (const k of CARRIED) if (c[k + 'Rate'] && r() < c[k + 'Rate'] * lv) special(k);
     return { shape, cells, color: r.int(COLORS), extras, uid: this.nextId++ };
   }
-  get help() { return this.cfg.ramp ? Math.max(0, this.cfg.help - (this.level - 1) * 0.07) : this.cfg.help; }
+  get help() { return this.cfg.ramp ? Math.max(0, this.cfg.help - (this.level - 1) * this.cfg.helpDrop) : this.cfg.help; }
 
   /** How nicely can this shape land right now? Rewards finishing layers and snug fits. */
   fitScore(shape) {
@@ -171,7 +171,7 @@ export class Game {
       return best;
     };
     let pick = null;
-    const tries = this.cfg.ramp ? Math.max(1, 10 - this.level) : 12;
+    const tries = this.cfg.ramp ? Math.max(1, 10 - this.level * this.cfg.mercyDrop) : 12;
     for (let t = 0; t < tries; t++) {
       pick = [draw(), draw(), draw()];
       if (new Set(pick).size === 1) continue;
@@ -207,7 +207,7 @@ export class Game {
   pool() {
     const a = typeof this.cfg.pool === 'string' ? POOLS[this.cfg.pool] : this.cfg.pool;
     if (!this.cfg.poolHard) return a;
-    const b = POOLS[this.cfg.poolHard], k = Math.min(1, (this.level - 1) / 8), out = {};
+    const b = POOLS[this.cfg.poolHard], k = Math.min(1, (this.level - 1) / this.cfg.poolSpan), out = {};
     for (const s of new Set([...Object.keys(a), ...Object.keys(b)])) { const w = (a[s] || 0) * (1 - k) + (b[s] || 0) * k; if (w > 0.01) out[s] = w; }
     return out;
   }
@@ -271,8 +271,8 @@ export class Game {
     this.hazards(steps);
     if (this.over || this.checkGoals(steps)) return;
     const c = this.cfg;
-    if (c.ramp) { // level up every few clears
-      const lv = 1 + Math.floor(this.clears / (c.levelStep ?? 3));
+    if (c.ramp) { // level up every few clears, or every so many pieces, so careful play cannot hold the pressure off
+      const lv = Math.max(this.level, 1 + Math.floor(this.clears / c.levelStep), 1 + Math.floor(this.moves / c.levelPieces));
       if (lv > this.level) { this.level = lv; steps.push({ t: 'level', level: lv }); }
     }
     if (this.cfg.moves && this.moves >= this.cfg.moves) { this.over = 'moves'; steps.push({ t: 'lose', why: 'moves' }); return; }
@@ -471,15 +471,17 @@ export class Game {
       for (const v of cells) { [v.x, v.z] = [this.n - 1 - v.z, v.x]; this.grid[this.i(v.x, y, v.z)] = v; }
       steps.push({ t: 'turn', y, moves: cells.map((v) => ({ id: v.id, x: v.x, y, z: v.z })) });
     }
-    // endless modes: from level 4 on, loose blobs drip into the cube now and then
-    if (c.ramp && this.level >= 4 && this.moves % Math.max(2, c.dripEvery - Math.floor(this.level / 2)) === 0) {
-      const free = this.freeCells(), cells = [];
-      for (let k = 0; k < 1 + Math.floor(this.level / 5) && free.length > 1; k++) {
-        const [x, y, z] = free.splice(r.int(free.length), 1)[0];
+    // endless modes: after a few levels loose blobs drip into the cube, more often and more at once as levels go up
+    if (c.ramp && this.level >= c.dripFrom && this.moves % Math.max(2, c.dripEvery - Math.floor(this.level / 2)) === 0) {
+      const cells = [];
+      for (let k = 0; k < Math.min(Math.floor(this.area / 4), 1 + Math.floor(this.level / c.dripGrow)); k++) {
+        const free = this.freeCells().filter(([, y]) => this.area - this.layerCount(y) > 2); // a blob gets in the way, it never finishes a layer for you
+        if (!free.length) break;
+        const [x, y, z] = r.pick(free);
         cells.push(this.put(x, y, z, { c: r.int(COLORS), k: r() < 0.15 + this.level * 0.015 ? 'ice' : 'block', hp: 1 }));
         const n = cells.at(-1); if (n.k === 'ice') n.hp = 2;
       }
-      steps.push({ t: 'drip', cells: cells.map((v) => ({ ...v })) });
+      if (cells.length) steps.push({ t: 'drip', cells: cells.map((v) => ({ ...v })) });
       this.resolve(steps);
     }
     const holes = this.grid.filter((v) => v?.k === 'hole').length;
@@ -536,9 +538,10 @@ export class Game {
   }
 }
 
+// Tuned with tools/endless.mjs so that even a player who plans the whole tray runs out of room in the end.
 export const CLASSIC = {
-  beginner: { label: 'Beginner', n: 4, h: 4, pool: 'easy', poolHard: 'tough4', help: 0.62, bombRate: 0.05, ramp: true, rescues: 3, dripEvery: 9, blurb: '4×4×4, flat pieces' },
-  medium: { label: 'Medium', n: 5, h: 5, pool: 'mid', poolHard: 'hard', help: 0.6, bombRate: 0.07, iceRate: 0.03, ramp: true, rescues: 3, dripEvery: 9, blurb: '5×5×5, bigger shapes' },
-  expert: { label: 'Expert', n: 6, h: 6, pool: 'deep', poolHard: 'abyss', help: 0.6, bombRate: 0.08, iceRate: 0.04, ramp: true, rescues: 3, dripEvery: 10, levelStep: 2, blurb: '6×6×6, multi-layer pieces' },
+  beginner: { label: 'Beginner', n: 4, h: 4, pool: 'easy', poolHard: 'mid', help: 0.62, bombRate: 0.05, ramp: true, rescues: 3, levelPieces: 8, poolSpan: 6, helpDrop: 0.12, mercyDrop: 2, dripFrom: 3, dripEvery: 7, dripGrow: 4, blurb: '4×4×4, flat pieces' },
+  medium: { label: 'Medium', n: 5, h: 5, pool: 'mid', poolHard: 'hard', help: 0.6, bombRate: 0.07, iceRate: 0.03, ramp: true, rescues: 3, levelPieces: 9, poolSpan: 6, helpDrop: 0.1, mercyDrop: 2, dripFrom: 3, dripEvery: 7, dripGrow: 4, blurb: '5×5×5, bigger shapes' },
+  expert: { label: 'Expert', n: 6, h: 6, pool: 'deep', poolHard: 'abyss', help: 0.6, bombRate: 0.08, iceRate: 0.04, ramp: true, rescues: 3, levelPieces: 9, poolSpan: 6, helpDrop: 0.1, mercyDrop: 2, dripFrom: 3, dripEvery: 6, dripGrow: 3, levelStep: 2, blurb: '6×6×6, multi-layer pieces' },
 };
 export const GEM_RATE = 0.09;

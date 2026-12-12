@@ -87,9 +87,22 @@ await test('layout: HUD parts never overlap and stay on screen', async () => {
   }
 });
 await test('layout: every world map fits, with its own tab in view', async () => {
+  await page.evaluate(() => { SLICR.save.dev = true; });
   for (const [width, height] of [[1280, 760], [390, 844], [844, 390]]) { await page.setViewport({ width, height }); for (let w = 0; w < 7; w++) { await page.evaluate((w) => SLICR.map(w), w); await new Promise((r) => setTimeout(r, 250));
     const bad = await page.evaluate(() => ['.worlds .on', '.mapside .h', '.mapside p', '.mapside .chip', '.node:last-child'].filter((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1; })); assert(!bad.length, `${width}x${height} world ${w}: ${bad}`); } }
-  await page.setViewport({ width: 1280, height: 760 });
+  await page.evaluate(() => { SLICR.save.dev = false; }); await page.setViewport({ width: 1280, height: 760 });
+});
+await test('seasonal worlds: numbered from 1, hidden out of season, and level 100 is the last main level', async () => {
+  const r = await page.evaluate(() => { const R = Date, at = (iso, f) => { window.Date = class extends R { constructor(...a) { super(...(a.length ? a : [iso])); } static now() { return R.now(); } }; try { return f(); } finally { window.Date = R; } };
+    const tabs = () => [...document.querySelectorAll('.worlds button')].length, first = () => document.querySelector('.node').textContent;
+    const end = (id) => { SLICR.startLevel(id); SLICR.results({ win: true, stars: 3 }); return document.querySelector('.card .acts').textContent.includes('Next level'); };
+    return { dec: at('2026-12-12T12:00', () => { SLICR.map(5); return [tabs(), first()]; }), jul: at('2027-07-01T12:00', () => { SLICR.map(5); return [tabs(), first()]; }), n99: end(99), n100: end(100), x1: end(101), x20: end(120) }; });
+  assert(JSON.stringify(r) === JSON.stringify({ dec: [7, '1'], jul: [5, '1'], n99: true, n100: false, x1: true, x20: false }), JSON.stringify(r)); await page.evaluate(() => SLICR.title());
+});
+await test('scores from the old endless rules are kept apart', async () => {
+  const r = await page.evaluate(() => { const k = 'slicr.v1', s = JSON.parse(localStorage.getItem(k)); delete s.rules; s.boards = { 'classic-beginner': [{ score: 78000000, at: 1 }] }; s.oldBest = {}; return JSON.stringify(s); });
+  await page.evaluateOnNewDocument((v) => { if (!sessionStorage.old) { sessionStorage.old = 1; localStorage.setItem('slicr.v1', v); } }, r); await page.reload(); await until(() => window.SLICR?.ready);
+  const q = await page.evaluate(() => [SLICR.save.oldBest['classic-beginner'], Object.keys(SLICR.save.boards).length]); assert(q[0] === 78000000 && q[1] === 0, JSON.stringify(q));
 });
 await test('no console errors during the whole run', async () => assert(!errors.length, errors.join('\n')));
 await b.close(); srv.close(); process.exit(summary() ? 1 : 0);

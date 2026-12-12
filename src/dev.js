@@ -28,7 +28,7 @@ export function makeDev(S) {
   add('tour', 'seconds = 3', 'Cycle through every style while you play (again to stop)', (sec = 3) => { if (tour) { clearInterval(tour); tour = 0; return 'Stopped.'; } let i = 0; const go = () => { const s = SKINS[i++ % SKINS.length]; S.view.skin = s.id; S.hint(s.name); }; if (S.screen !== 'play') S.startClassic('medium'); go(); tour = setInterval(go, Math.max(0.5, +sec) * 1000); return 'Running. Use dev.tour() again to stop.'; });
   add('unlock', '', 'Open every style and level (progress is untouched)', () => { save.dev = true; persist(); S.title(); return 'Everything is open. dev.lock() puts it back.'; });
   add('lock', '', 'Undo unlock()', () => { save.dev = false; if (!SKINS.find((s) => s.id === save.skin)?.ok(save)) save.skin = 0; persist(); S.applySettings(); S.title(); return 'Back to your real progress.'; });
-  add('level', 'n', 'Play adventure level n', (n) => { if (!S.LEVELS[n - 1]) return `Levels go from 1 to ${S.LEVELS.length}.`; S.startLevel(+n); });
+  add('level', 'n', 'Play adventure level n (101 up are seasonal)', (n) => { if (!S.LEVELS[n - 1]) return 'Levels go from 1 to 100, then 101 to 120 are Winterlight and 121 to 140 are Midnight.'; S.startLevel(+n); });
   add('map', 'world', 'Open a world map, counting from 1', (w = 1) => { if (!S.WORLDS[w - 1]) return `Worlds go from 1 to ${S.WORLDS.length}.`; S.map(w - 1); });
   add('play', "'expert', gems", 'Start Classic: beginner, medium or expert', (k = 'beginner', gem = false) => { if (!S.CLASSIC[k]) return 'Use beginner, medium or expert.'; S.startClassic(k, !!gem); });
   add('powers', 'n = 9', 'Set all three power-ups to n', inRun((g, n = 9) => { for (const k in g.powers) g.powers[k] = +n; S.refresh(); }));
