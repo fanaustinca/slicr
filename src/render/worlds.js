@@ -1,10 +1,11 @@
-// Four worlds: a painted shader backdrop, an island under the cube, and living things around it.
+// The worlds: a painted shader backdrop, an island under the cube, and living things around it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { NOISE } from './glsl.js';
 import { LOOK } from './blocks.js';
 import { P } from './fx.js';
+import { emberBg, clockBg, xmasBg, newyearBg, buildEmber, buildClock, buildXmas, buildNewYear } from './worlds2.js';
 
 const cols = (...a) => a.map((c) => new THREE.Color(c));
 export const THEMES = {
@@ -12,12 +13,16 @@ export const THEMES = {
   forest: { look: LOOK.amber, colors: cols('#1c9e55', '#f39a12', '#83b81d', '#128f7e', '#e0651a', '#cf3414', '#2f8fd6'), env: ['#ffe9a8', '#3c6a3c', '#0d1c10'], accent: '#c8f07a', key: '#ffe2a0', hemi: ['#d8f0b0', '#1c2a16'], water: 0, bloom: 0.4 },
   ocean: { look: LOOK.liquid, colors: cols('#0f7dff', '#08c9d2', '#26d88c', '#ff7038', '#ffc23c', '#2c48ea', '#8fd92c'), env: ['#7fd6e6', '#0e5578', '#021a33'], accent: '#7df3ff', key: '#c8f6ff', hemi: ['#5fb4cc', '#0a3350'], water: 1, caustic: 0.11, bloom: 0.45 },
   space: { look: LOOK.galaxy, colors: cols('#1f6dff', '#10cdfb', '#26e07c', '#ffbc1f', '#ff6420', '#6b4dff', '#a9c0ee'), env: ['#7fb0cf', '#16284e', '#02030c'], accent: '#8fb2ff', key: '#dfe8ff', hemi: ['#7f9cff', '#0a0c20'], water: 0, bloom: 0.6 },
+  ember: { look: LOOK.lava, colors: cols('#ff7a1c', '#ffc02a', '#d9301a', '#2f9ac0', '#8f9c2c', '#e9d9a8', '#4f66d8'), env: ['#ffb27a', '#5a2420', '#120a10'], accent: '#ffa04a', key: '#ffc08a', hemi: ['#ff9a5a', '#2a1418'], water: 0, bloom: 0.42 },
+  clock: { look: LOOK.clockwork, colors: cols('#f0a020', '#0fb39c', '#d8560f', '#2f8ce8', '#7cba1e', '#c9a25a', '#c42c12'), env: ['#ffe6b0', '#2c5f60', '#08191d'], accent: '#ffd27a', soft: 0.55, key: '#ffe4b4', hemi: ['#ffe0a8', '#123238'], water: 0, bloom: 0.4 },
+  xmas: { look: LOOK.snowglobe, colors: cols('#e02c1c', '#189c4c', '#f2b22a', '#2f86ee', '#0f9c94', '#ff7a24', '#8fb8e8'), env: ['#9cc0ea', '#204a80', '#07142c'], accent: '#a8dcff', soft: 0.55, key: '#cfe0ff', hemi: ['#6f9ce0', '#14244a'], water: 0, bloom: 0.36 },
+  newyear: { look: LOOK.firework, colors: cols('#2468ff', '#ffc030', '#12c4d6', '#48d468', '#ff6c24', '#6858f4', '#b8c8f0'), env: ['#a8c4ff', '#22386e', '#040818'], accent: '#ffd680', soft: 0.55, key: '#ffeccc', hemi: ['#88a8ff', '#141c40'], water: 0, bloom: 0.45 },
 };
 
 const VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
-const HEAD = `varying vec2 vUv; uniform float uTime,uAsp,uYaw,uPitch,uEnergy; uniform vec3 uA,uB,uC,uD; ${NOISE}`;
-const bgMat = (body, pal) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: VS, fragmentShader: HEAD + body,
-  uniforms: { uTime: { value: 0 }, uAsp: { value: 1 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uEnergy: { value: 0 }, uA: { value: new THREE.Color(pal[0]) }, uB: { value: new THREE.Color(pal[1]) }, uC: { value: new THREE.Color(pal[2]) }, uD: { value: new THREE.Color(pal[3]) } } });
+const HEAD = `varying vec2 vUv; uniform float uTime,uAsp,uYaw,uPitch,uEnergy; uniform vec2 uNow; uniform vec3 uA,uB,uC,uD; ${NOISE}`;
+export const bgMat = (body, pal) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: VS, fragmentShader: HEAD + body,
+  uniforms: { uTime: { value: 0 }, uAsp: { value: 1 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uEnergy: { value: 0 }, uNow: { value: new THREE.Vector2() }, uA: { value: new THREE.Color(pal[0]) }, uB: { value: new THREE.Color(pal[1]) }, uC: { value: new THREE.Color(pal[2]) }, uD: { value: new THREE.Color(pal[3]) } } });
 
 // Classic: folds of lit silk under a low sun. The colours drift as the player levels up.
 export const CLASSIC_PALS = [
@@ -81,14 +86,14 @@ const spaceBg = () => bgMat(`void main(){ vec2 p=vec2((vUv.x-.5)*uAsp,vUv.y-.5);
   gl_FragColor=vec4(c*(1.+uEnergy*.35),1.); }`, ['#01020a', '#08246c', '#0a86b4', '#ffa03c']);
 
 // ---------------------------------------------------------------- props
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const tint = (g, fn) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const p = g.attributes.position, n = g.attributes.normal, a = new Float32Array(p.count * 3), c = new THREE.Color(); for (let i = 0; i < p.count; i++) { fn(c, p.getX(i), p.getY(i), p.getZ(i), n.getY(i)); a.set([c.r, c.g, c.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
-const solid = (g, hex, grad = 0.35) => { const b = new THREE.Color(hex); g.computeBoundingBox(); const { min, max } = g.boundingBox; return tint(g, (c, x, y) => { const k = (y - min.y) / (max.y - min.y || 1); c.copy(b).multiplyScalar(1 - grad + grad * 2 * k); }); };
-function rng(s) { return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
-const n3 = (x, y, z) => Math.sin(x * 1.7 + y * 2.3) * 0.5 + Math.sin(y * 1.9 - z * 2.6 + 1) * 0.35 + Math.sin(z * 3.1 + x * 2.2 + 2) * 0.3 + Math.sin(x * 5.3 - z * 4.7) * 0.14;
+export const V = (x, y, z) => new THREE.Vector3(x, y, z);
+export const tint = (g, fn) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const p = g.attributes.position, n = g.attributes.normal, a = new Float32Array(p.count * 3), c = new THREE.Color(); for (let i = 0; i < p.count; i++) { fn(c, p.getX(i), p.getY(i), p.getZ(i), n.getY(i)); a.set([c.r, c.g, c.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+export const solid = (g, hex, grad = 0.35) => { const b = new THREE.Color(hex); g.computeBoundingBox(); const { min, max } = g.boundingBox; return tint(g, (c, x, y) => { const k = (y - min.y) / (max.y - min.y || 1); c.copy(b).multiplyScalar(1 - grad + grad * 2 * k); }); };
+export function rng(s) { return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
+export const n3 = (x, y, z) => Math.sin(x * 1.7 + y * 2.3) * 0.5 + Math.sin(y * 1.9 - z * 2.6 + 1) * 0.35 + Math.sin(z * 3.1 + x * 2.2 + 2) * 0.3 + Math.sin(x * 5.3 - z * 4.7) * 0.14;
 
 /** Floating rock: a gently domed top, ragged cone below. paint(c, depth 0..1, noise, ny) colours it. */
-function island(radius, depth, paint, rough = 0.28) {
+export function island(radius, depth, paint, rough = 0.28) {
   const A = 84, T = 14, S = 20, v = [], at = (i, j) => {
     const a = (j / A) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
     if (i <= T) { const q = i / T, edge = 1 + rough * 0.35 * n3(ca * 2.4, 0.2, sa * 2.4) * q, r = radius * q * edge; return [ca * r, -(Math.max(0, q - 0.78) ** 2) * 4 + (q > 0.7 ? n3(ca * r * 1.4, 1, sa * r * 1.4) * 0.05 : 0) - 0.02, sa * r]; }
@@ -100,14 +105,14 @@ function island(radius, depth, paint, rough = 0.28) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); g.computeVertexNormals();
   return tint(g, (c, x, y, z, ny) => { paint(c, Math.max(0, -y - 0.15) / depth, n3(x * 3, y * 3, z * 3), ny); c.multiplyScalar(0.86 + 0.2 * n3(x * 5.1, y * 5, z * 4.7)); });
 }
-const std = (o = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, ...o });
+export const std = (o = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, ...o });
 /** Adds a wind/current sway to a standard material: vertices move more the higher they are. */
 function swaying(mat, amp, speed, time) {
   mat.onBeforeCompile = (s) => { s.uniforms.uT = time; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
     float hh=max(0.,position.y); float ph=uT*${speed.toFixed(2)}+position.x*1.3+position.z*1.7; transformed.x+=sin(ph)*hh*hh*${amp.toFixed(3)}; transformed.z+=cos(ph*.8)*hh*hh*${(amp * 0.7).toFixed(3)};`); };
   return mat;
 }
-function ringSpot(r, rmin, rmax) { const a = r() * 6.283, d = rmin + (rmax - rmin) * r(); return [Math.cos(a) * d, Math.sin(a) * d, a]; }
+export function ringSpot(r, rmin, rmax) { const a = r() * 6.283, d = rmin + (rmax - rmin) * r(); return [Math.cos(a) * d, Math.sin(a) * d, a]; }
 
 function buildClassic(root) {
   const slab = new THREE.Mesh(new RoundedBoxGeometry(5.1, 0.34, 5.1, 5, 0.16), new THREE.MeshStandardMaterial({ color: '#24466f', roughness: 0.34, metalness: 0.25 })); slab.position.y = -0.24; root.add(slab);
@@ -214,7 +219,7 @@ function buildSpace(root) {
 export class Worlds {
   constructor(stage, fx) {
     this.stage = stage; this.fx = fx; this.time = stage.shared.uTime; this.made = {}; this.id = null; this.pal = 0; this.palT = 0; this.scale = 1;
-    this.builders = { classic: [classicBg, buildClassic], forest: [forestBg, (r) => buildForest(r, this.time)], ocean: [oceanBg, (r) => buildOcean(r, this.time)], space: [spaceBg, buildSpace] };
+    this.builders = { classic: [classicBg, buildClassic], forest: [forestBg, (r) => buildForest(r, this.time)], ocean: [oceanBg, (r) => buildOcean(r, this.time)], space: [spaceBg, buildSpace], ember: [emberBg, (r) => buildEmber(r, this.time)], clock: [clockBg, buildClock], xmas: [xmasBg, buildXmas], newyear: [newyearBg, buildNewYear] };
   }
   get(id) {
     if (!this.made[id]) { const [bg, build] = this.builders[id], root = new THREE.Group(); root.visible = false; this.stage.scene.add(root); this.made[id] = { bg: bg(), root, update: build(root), grow: 0 }; }
@@ -237,6 +242,7 @@ export class Worlds {
     w.root.visible = !this.bare;
     w.grow += (1 - w.grow) * (1 - Math.exp(-dt * 6)); w.root.scale.setScalar(this.scale * w.grow * (this.id === 'classic' ? 1 : 0.93));
     if (this.id === 'classic') { const P0 = CLASSIC_PALS[this.pal], u = w.bg.uniforms, k = 1 - Math.exp(-dt * 0.8); u.uA.value.lerp(P0[0], k); u.uB.value.lerp(P0[1], k); u.uC.value.lerp(P0[2], k); u.uD.value.lerp(P0[3], k); }
+    if (w.bg.uniforms.uNow) { const d = new Date(), m = d.getMinutes() + d.getSeconds() / 60; w.bg.uniforms.uNow.value.set(((d.getHours() % 12) + m / 60) / 12, m / 60); }
     w.update(this.time.value, dt, { fx: this.fx, beat, accent: this.theme.accent });
     if (this.theme.water && Math.random() < dt * 1.2) this.stage.water.drop(Math.random(), Math.random(), 0.03 + Math.random() * 0.03, 0.22);
   }

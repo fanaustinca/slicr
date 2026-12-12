@@ -1,4 +1,4 @@
-// The 60 adventure levels. Boards are generated from a fixed seed per level, so every attempt starts from the same cube.
+// The 140 adventure levels, 20 per world. Boards are generated from a fixed seed per level, so every attempt starts from the same cube.
 import { COLORS } from './game.js';
 import { makeRng } from './rng.js';
 import TUNE from './tune.json' with { type: 'json' };
@@ -7,6 +7,10 @@ export const WORLDS = [
   { id: 'forest', name: 'Mosswood', sub: 'Vines creep over empty squares. Finish a row beside them, or clear a nearby layer, to cut them back.' },
   { id: 'ocean', name: 'Coral Deep', sub: 'Bubble blocks float to the highest free spot whenever a layer below them clears.' },
   { id: 'space', name: 'Starfall', sub: 'Black holes swallow one block placed beside them. Feed them enough and they collapse into stars.' },
+  { id: 'ember', name: 'Emberforge', sub: 'Magma melts down through empty squares, one layer every 2 pieces. Let gravity finish the lower layers for you.' },
+  { id: 'clock', name: 'Brasswork', sub: 'Every layer holding a gear block makes a quarter turn every 3 pieces. Plan where the gaps will be.' },
+  { id: 'xmas', name: 'Winterlight', sub: 'A Christmas village full of presents. Slice a gift to open it: points, power-ups or Surge inside.', fest: 'Christmas' },
+  { id: 'newyear', name: 'Midnight', sub: 'New Year on the rooftops. Slice a rocket and it launches, blasting its whole column clear.', fest: 'New Year' },
 ];
 
 // n size, h height, s footprint, f prefilled share per layer (bottom first), g goals, lim = limited moves,
@@ -78,8 +82,100 @@ const S = [
   L('Edge of Everything', 6, 5, { gems: 6, ice: 4 }, { s: 'steps', f: [0.7, 0.65, 0.6, 0.4], gem: 6, ice: 4, hole: 2, lim: 1 }),
   L('The Great Attractor', 6, 6, { layers: 8, holes: 6, gems: 8 }, { pool: 'deep', f: [0.75, 0.7, 0.65, 0.6, 0.4], hole: 4, gem: 8, bomb: 3, ice: 4, boss: 1, extra: { holeEvery: 7, holeCap: 4, bombRate: 0.12, gemRate: 0.05 } }),
 ];
+// Emberforge: magma sinks
+const E = [
+  L('First Spark', 4, 4, { magma: 2 }, { f: [0.5, 0.5], mag: 2 }),
+  L('Slow Burn', 4, 4, { layers: 3 }, { f: [0.5, 0.5, 0.3], mag: 3 }),
+  L('Cinder Path', 5, 4, { magma: 4 }, { s: 'round', f: [0.5, 0.4, 0.4], mag: 4 }),
+  L('Buried Embers', 5, 4, { gems: 5 }, { f: [0.6, 0.5, 0.3], gem: 5, mag: 3 }),
+  L('Melting Point', 4, 5, { ice: 5, magma: 3 }, { f: [0.6, 0.6, 0.4], ice: 5, mag: 3 }),
+  L('Crater Rim', 5, 4, { layers: 4 }, { s: 'ring', f: [0.6, 0.5, 0.4], mag: 4, lim: 1 }),
+  L('Powder Keg', 5, 5, { bombs: 3 }, { f: [0.7, 0.6, 0.5], bomb: 3, mag: 3 }),
+  L('Lava Tube', 5, 5, { magma: 8 }, { s: 'plus', f: [0.6, 0.5, 0.5, 0.3], mag: 6, extra: { magmaRate: 0.25 } }),
+  L('Anvil Strike', 4, 5, { combo: 5 }, { f: [0.8, 0.8, 0.7, 0.6], mag: 3 }),
+  L('The Furnace', 5, 5, { layers: 6, magma: 6 }, { f: [0.7, 0.6, 0.5, 0.3], mag: 6, bomb: 1, boss: 1, extra: { magmaRate: 0.2 } }),
+  L('Ash Garden', 5, 4, { layers: 5 }, { s: 'hourglass', f: [0.6, 0.6, 0.4], mag: 4 }),
+  L('Fire Opals', 5, 5, { gems: 8 }, { s: 'diamond', f: [0.7, 0.6, 0.5, 0.3], gem: 8, mag: 3, lim: 1 }),
+  L('Basalt Steps', 6, 4, { layers: 4 }, { s: 'steps', f: [0.6, 0.5, 0.4], mag: 5 }),
+  L('Frost and Flame', 5, 5, { ice: 9, magma: 5 }, { s: 'round', f: [0.7, 0.7, 0.5], ice: 9, mag: 5, extra: { magmaRate: 0.15 } }),
+  L('Meltdown', 5, 5, { score: 25000 }, { f: [0.6, 0.5, 0.4], mag: 4, extra: { gemRate: 0.1, magmaRate: 0.2, bombRate: 0.1 } }),
+  L('Dragon Scales', 6, 4, { magma: 12 }, { s: 'round', f: [0.6, 0.5, 0.4], mag: 9, lim: 1, extra: { magmaRate: 0.3 } }),
+  L('Flashover', 5, 6, { combo: 6 }, { s: 'ring', f: [0.85, 0.8, 0.75, 0.7, 0.6], bomb: 2, mag: 3 }),
+  L('Obsidian Vault', 5, 5, { gems: 8, ice: 6 }, { f: [0.7, 0.7, 0.6, 0.4], gem: 8, ice: 6, mag: 4 }),
+  L('Chain Eruption', 6, 5, { bombs: 5, layers: 6 }, { pool: 'deep', s: 'round', f: [0.7, 0.65, 0.5], bomb: 5, mag: 5, extra: { bombRate: 0.2 } }),
+  L('Heart of the Mountain', 6, 6, { magma: 14, layers: 8, gems: 6 }, { pool: 'deep', f: [0.75, 0.7, 0.6, 0.5, 0.3], mag: 10, gem: 6, bomb: 2, boss: 1, extra: { magmaRate: 0.25, bombRate: 0.1 } }),
+];
+// Brasswork: layers with a gear turn (footprints here look the same after a quarter turn)
+const B = [
+  L('Wind Up', 4, 4, { gears: 2 }, { f: [0.6, 0.5], gear: 2 }),
+  L('Tick', 4, 4, { layers: 3 }, { f: [0.6, 0.5, 0.3], gear: 2 }),
+  L('Tock', 5, 4, { layers: 3, gears: 2 }, { s: 'round', f: [0.6, 0.5], gear: 2 }),
+  L('Small Change', 4, 5, { gems: 5 }, { f: [0.6, 0.6, 0.4], gem: 5, gear: 2 }),
+  L('Merry-go-round', 5, 4, { layers: 4 }, { s: 'ring', f: [0.6, 0.6, 0.4], gear: 3, lim: 1 }),
+  L('Spring Loaded', 5, 5, { combo: 4 }, { s: 'plus', f: [0.8, 0.75, 0.7, 0.6], gear: 2 }),
+  L('Rust and Frost', 5, 4, { ice: 7 }, { f: [0.7, 0.6, 0.4], ice: 7, gear: 2 }),
+  L('Pocket Watch', 5, 5, { gears: 5 }, { s: 'round', f: [0.6, 0.6, 0.5], gear: 4, extra: { gearRate: 0.2 } }),
+  L('Steam Valve', 5, 5, { bombs: 3, gears: 3 }, { f: [0.7, 0.6, 0.6], bomb: 3, gear: 3 }),
+  L('The Grand Carillon', 6, 5, { layers: 6, gears: 6 }, { s: 'round', f: [0.7, 0.6, 0.5, 0.3], gear: 5, bomb: 1, boss: 1, extra: { gearRate: 0.2 } }),
+  L('Counterweight', 5, 5, { layers: 5 }, { s: 'diamond', f: [0.6, 0.6, 0.5, 0.3], gear: 3 }),
+  L('Jewel Movement', 5, 5, { gems: 9 }, { s: 'round', f: [0.7, 0.6, 0.5, 0.4], gem: 9, gear: 3, lim: 1 }),
+  L('Escapement', 6, 4, { layers: 5 }, { s: 'ring', f: [0.7, 0.6, 0.5], gear: 4 }),
+  L('Overdrive', 5, 5, { score: 28000 }, { f: [0.6, 0.6, 0.5], gear: 3, extra: { gemRate: 0.12, gearRate: 0.15, gearEvery: 2 } }),
+  L('Frozen Gears', 5, 5, { ice: 8, gears: 4 }, { s: 'round', f: [0.7, 0.7, 0.5], ice: 8, gear: 4, extra: { gearRate: 0.15 } }),
+  L('Double Time', 5, 5, { gears: 8 }, { f: [0.6, 0.6, 0.5, 0.4], gear: 5, lim: 1, extra: { gearRate: 0.3, gearEvery: 2 } }),
+  L('Powder Clock', 6, 5, { bombs: 5 }, { s: 'plus', f: [0.7, 0.65, 0.6, 0.5], bomb: 5, gear: 3, extra: { bombRate: 0.2 } }),
+  L('Perpetual Motion', 5, 6, { combo: 6 }, { s: 'ring', f: [0.85, 0.8, 0.75, 0.7, 0.6], bomb: 2, gear: 3 }),
+  L('Orrery', 6, 5, { gems: 8, layers: 6 }, { pool: 'deep', s: 'round', f: [0.7, 0.65, 0.6, 0.4], gem: 8, gear: 4, lim: 1 }),
+  L('The Master Clock', 6, 6, { gears: 10, layers: 8, gems: 6 }, { pool: 'deep', f: [0.75, 0.7, 0.6, 0.5, 0.4], gear: 7, gem: 6, bomb: 3, boss: 1, extra: { gearRate: 0.25, bombRate: 0.12 } }),
+];
+// Winterlight: presents
+const X = [
+  L('First Snow', 4, 4, { gifts: 2 }, { f: [0.6, 0.4], gift: 2 }),
+  L('Stocking Up', 4, 4, { gifts: 4 }, { f: [0.6, 0.5], gift: 4 }),
+  L('Frozen Pond', 5, 4, { ice: 5 }, { s: 'round', f: [0.6, 0.5], ice: 5, gift: 1 }),
+  L('Wreath', 5, 4, { layers: 4 }, { s: 'ring', f: [0.6, 0.6, 0.4], gift: 3 }),
+  L('Tinsel', 4, 5, { gems: 5, gifts: 2 }, { f: [0.6, 0.6, 0.4], gem: 5, gift: 2 }),
+  L('Sleigh Run', 5, 4, { layers: 5 }, { f: [0.6, 0.5, 0.4], gift: 3, lim: 1 }),
+  L('Cracker Pull', 5, 5, { bombs: 3, gifts: 3 }, { f: [0.7, 0.6, 0.5], bomb: 3, gift: 3 }),
+  L('Snowflake', 5, 5, { ice: 8 }, { s: 'plus', f: [0.7, 0.6, 0.5, 0.4], ice: 8, gift: 2 }),
+  L('Carol Service', 4, 5, { combo: 5 }, { f: [0.8, 0.8, 0.7, 0.6], gift: 3 }),
+  L('The Big Tree', 6, 5, { gifts: 8, layers: 5 }, { s: 'diamond', f: [0.7, 0.6, 0.5, 0.3], gift: 7, gem: 3, boss: 1, extra: { giftRate: 0.25 } }),
+  L('Icicles', 5, 5, { ice: 9, layers: 4 }, { s: 'hourglass', f: [0.7, 0.6, 0.5], ice: 9, gift: 2 }),
+  L('Midnight Delivery', 5, 5, { gifts: 9 }, { f: [0.6, 0.6, 0.5], gift: 7, lim: 1, extra: { giftRate: 0.3 } }),
+  L('Candlelight', 5, 5, { gems: 9 }, { s: 'round', f: [0.7, 0.6, 0.5, 0.4], gem: 9, gift: 2 }),
+  L('Advent', 6, 4, { layers: 5 }, { s: 'ell', f: [0.6, 0.6, 0.4], gift: 4 }),
+  L('Snowball Fight', 5, 5, { bombs: 5 }, { f: [0.7, 0.65, 0.6], bomb: 5, ice: 3, gift: 2, extra: { bombRate: 0.2 } }),
+  L('Workshop Rush', 5, 5, { score: 30000 }, { f: [0.6, 0.6, 0.5], gift: 4, extra: { gemRate: 0.12, giftRate: 0.2, bombRate: 0.08 } }),
+  L('Black Ice', 6, 5, { ice: 12 }, { s: 'round', f: [0.7, 0.7, 0.6], ice: 12, gift: 3, lim: 1 }),
+  L('Bells Ringing', 5, 6, { combo: 6 }, { s: 'ring', f: [0.85, 0.8, 0.75, 0.7, 0.6], bomb: 2, gift: 3 }),
+  L('Christmas Eve', 6, 5, { gifts: 10, gems: 6 }, { s: 'plus', f: [0.7, 0.65, 0.6, 0.4], gift: 8, gem: 6, extra: { giftRate: 0.25 } }),
+  L('Christmas Day', 6, 6, { gifts: 14, layers: 8, ice: 6 }, { pool: 'deep', f: [0.75, 0.7, 0.6, 0.5, 0.3], gift: 10, ice: 6, gem: 4, bomb: 2, boss: 1, extra: { giftRate: 0.3, bombRate: 0.1 } }),
+];
+// Midnight: rockets clear their column, and half the levels race the countdown
+const N = [
+  L('Light the Fuse', 4, 4, { rockets: 1 }, { f: [0.6, 0.4], rock: 1 }),
+  L('Sparklers', 4, 4, { rockets: 3 }, { f: [0.6, 0.5], rock: 3 }),
+  L('Dress Rehearsal', 5, 4, { layers: 4 }, { s: 'round', f: [0.6, 0.5, 0.4], rock: 2, lim: 1 }),
+  L('City Lights', 5, 4, { gems: 5 }, { f: [0.6, 0.5, 0.4], gem: 5, rock: 2 }),
+  L('Catherine Wheel', 5, 5, { rockets: 4 }, { s: 'ring', f: [0.6, 0.6, 0.5], rock: 4 }),
+  L('Ice Bucket', 5, 4, { ice: 7 }, { s: 'round', f: [0.7, 0.6, 0.4], ice: 7, rock: 2, lim: 1 }),
+  L('Finale Test', 5, 5, { bombs: 3, rockets: 3 }, { f: [0.7, 0.6, 0.6], bomb: 3, rock: 3 }),
+  L('Rooftops', 5, 6, { layers: 6 }, { s: 'hourglass', f: [0.7, 0.6, 0.6, 0.5], rock: 3, lim: 1 }),
+  L('Countdown', 4, 5, { combo: 5 }, { f: [0.8, 0.8, 0.7, 0.6], rock: 3 }),
+  L('Eleven Fifty-Nine', 6, 5, { rockets: 8, layers: 5 }, { s: 'round', f: [0.7, 0.6, 0.5, 0.4], rock: 6, lim: 1, boss: 1, extra: { rocketRate: 0.25 } }),
+  L('First Light', 5, 5, { layers: 5 }, { s: 'diamond', f: [0.6, 0.6, 0.5, 0.3], rock: 3 }),
+  L('Golden Rain', 5, 5, { gems: 10 }, { f: [0.7, 0.6, 0.5, 0.4], gem: 10, rock: 3, lim: 1 }),
+  L('Crossette', 6, 5, { rockets: 7 }, { s: 'plus', f: [0.7, 0.6, 0.5, 0.4], rock: 6, extra: { rocketRate: 0.2 } }),
+  L('Fresh Start', 5, 5, { score: 32000 }, { f: [0.6, 0.6, 0.5], rock: 4, extra: { gemRate: 0.12, rocketRate: 0.2 } }),
+  L('Cold Snap', 5, 5, { ice: 10, rockets: 4 }, { f: [0.7, 0.7, 0.6], ice: 10, rock: 4, extra: { rocketRate: 0.15 } }),
+  L('Barrage', 5, 6, { rockets: 10 }, { s: 'round', f: [0.7, 0.6, 0.6, 0.5], rock: 7, lim: 1, extra: { rocketRate: 0.3 } }),
+  L('Encore', 5, 6, { combo: 7 }, { s: 'ring', f: [0.85, 0.8, 0.75, 0.7, 0.6], bomb: 2, rock: 3 }),
+  L('Resolutions', 6, 5, { layers: 6, gems: 6 }, { pool: 'deep', s: 'steps', f: [0.7, 0.65, 0.5, 0.4], gem: 6, rock: 4, lim: 1 }),
+  L('Grand Finale', 6, 5, { bombs: 5, rockets: 6 }, { pool: 'deep', f: [0.7, 0.65, 0.6, 0.5], bomb: 5, rock: 6, extra: { bombRate: 0.18, rocketRate: 0.18 } }),
+  L('Happy New Year', 6, 6, { rockets: 12, layers: 8, gems: 8 }, { pool: 'deep', f: [0.75, 0.7, 0.65, 0.6, 0.4], rock: 9, gem: 8, bomb: 3, boss: 1, extra: { rocketRate: 0.28, bombRate: 0.1 } }),
+];
 
-export const LEVELS = [...F, ...O, ...S].map((l, i) => {
+export const LEVELS = [...F, ...O, ...S, ...E, ...B, ...X, ...N].map((l, i) => {
   const world = Math.floor(i / 20);
   const t = TUNE[i] || {};
   return { ...l, id: i + 1, world, idx: i % 20, limit: l.lim ? t.limit ?? 99 : 0, star3: t.star3 ?? 30, star2: t.star2 ?? 50 };
@@ -114,7 +210,7 @@ function presetFor(l) {
     });
     const bag = r.shuffle(cells);
     const take = (k, n = 0, hp = 1) => { for (let i = 0; i < n && bag.length; i++) { const c = bag.pop(); c.k = k; c.hp = hp; } };
-    take('ice', l.ice, 2); take('bomb', l.bomb); take('bubble', l.bub);
+    take('ice', l.ice, 2); take('bomb', l.bomb); take('bubble', l.bub); take('magma', l.mag); take('gear', l.gear); take('gift', l.gift); take('rocket', l.rock);
     for (let i = 0; i < (l.gem || 0) && bag.length; i++) bag.pop().gem = true;
     const free = (max) => { const o = []; for (let y = 0; y < Math.min(g.h, max); y++) for (const [x, z, c] of g.layer(y)) if (!c) o.push([x, y, z]); return o; };
     const spot = (k, n = 0, hp = 1) => {
@@ -125,7 +221,7 @@ function presetFor(l) {
         const [x, y, z] = r.pick(all); g.put(x, y, z, { k, hp });
       }
     };
-    spot('hole', l.hole, l.boss || l.id > 50 ? 3 : 2);
+    spot('hole', l.hole, l.boss || (l.world === 2 && l.idx > 9) ? 3 : 2);
     spot('vine', l.vine);
   };
 }
@@ -135,7 +231,7 @@ export function levelConfig(id) {
   return {
     n: l.n, h: l.h, shape: l.s, goals: l.g, moves: l.limit, mode: 'adventure', id,
     pool: l.pool || (l.n <= 4 || l.s === 'ring' || l.s === 'plus' || l.s === 'diamond' ? 'easy' : 'mid'),
-    help: 0.8, vineEvery: l.vine ? 3 : 0, vineCap: Math.round(l.n * l.n * 0.5), holeHp: 2,
+    help: 0.8, vineEvery: l.vine ? 3 : 0, vineCap: Math.round(l.n * l.n * 0.5), holeHp: 2, magmaEvery: l.mag ? 2 : 0, gearEvery: l.gear ? 3 : 0,
     powers: { hammer: 1, prism: 1, swap: 1 },
     ...l.extra, preset: presetFor(l),
   };

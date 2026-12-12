@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { NOISE, ENV } from './glsl.js';
 
-export const LOOK = { glass: 0, jelly: 1, liquid: 2, galaxy: 3, amber: 4, neon: 5, ice: 6, cracked: 7, bomb: 8, star: 9, bubble: 10, ghost: 11, bad: 12 };
-const MAX = 520;
+export const LOOK = { glass: 0, jelly: 1, liquid: 2, galaxy: 3, amber: 4, neon: 5, ice: 6, cracked: 7, bomb: 8, star: 9, bubble: 10, ghost: 11, bad: 12, crystal: 13, lava: 14, soap: 15, clockwork: 16, snowglobe: 17, firework: 18, magma: 19, gear: 20, gift: 21, rocket: 22 };
+const MAX = 560;
 
 /** Rounded cube with evenly usable faces, so the shader can also inflate it into a sphere for bubbles. */
 function roundedCube(r = 0.12) {
@@ -18,7 +18,7 @@ const vert = /* glsl */`
 attribute vec4 aPos;    // xyz, yaw
 attribute vec4 aScale;  // xyz, seed
 attribute vec4 aCol;    // rgb, alpha
-attribute vec4 aFx;     // look, glow, flash, gem
+attribute vec4 aFx;     // look, glow, flash, tilt (10+angle about x, 20+angle about z, 0 none)
 uniform float uTime;
 centroid varying vec3 vLp, vNL, vRd, vW; varying vec4 vCol, vFx; varying float vSeed, vYaw;
 vec2 rot(vec2 p,float a){ float c=cos(a),s=sin(a); return vec2(c*p.x+s*p.y,-s*p.x+c*p.y); }
@@ -29,10 +29,11 @@ void main(){
   if(abs(look-9.)<.5){ float pul=1.+.03*sin(uTime*4.+aScale.w*20.); p*=pul; }
   vLp=p; vNL=n;
   vec3 q=p*aScale.xyz;
+  float tl=aFx.w; if(tl>15.) q.xy=rot(q.xy,tl-20.); else if(tl>5.) q.yz=rot(q.yz,tl-10.);
   q.xz=rot(q.xz,aPos.w);
   vec3 w=q+aPos.xyz;
   vW=w;
-  vec3 rd=w-cameraPosition; rd.xz=rot(rd.xz,-aPos.w);
+  vec3 rd=w-cameraPosition; rd.xz=rot(rd.xz,-aPos.w); if(tl>15.) rd.xy=rot(rd.xy,20.-tl); else if(tl>5.) rd.yz=rot(rd.yz,10.-tl);
   vRd=rd/max(aScale.xyz,vec3(.001));
   vCol=aCol; vFx=aFx; vSeed=aScale.w; vYaw=aPos.w;
   gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
@@ -46,9 +47,12 @@ ${NOISE}${ENV}
 vec3 hsv(float h,float s,float v){ return v*mix(vec3(1.),clamp(abs(fract(h+vec3(1.,.6667,.3333))*6.-3.)-1.,0.,1.),s); }
 vec3 unyaw(vec3 d){ float c=cos(vYaw),s=sin(vYaw); d.xz=vec2(c*d.x+s*d.z,-s*d.x+c*d.z); return d; }
 float edgeOf(vec3 p){ vec3 a=abs(p); float m=max(a.x,max(a.y,a.z)); float mid=a.x+a.y+a.z-m-min(a.x,min(a.y,a.z)); return mid; }
+vec2 faceUV(vec3 n,vec3 p){ vec3 a=abs(n); return a.y>=a.x&&a.y>=a.z?p.xz:(a.x>a.z?p.zy:p.xy); }
+// a cog seen from its axis: 1 inside the metal
+float cog(vec2 p,float R,float teeth,float a){ float r=length(p),an=atan(p.y,p.x)+a; float t=smoothstep(-.35,.35,cos(an*teeth)); float o=smoothstep(.012,-.012,r-R*(.82+.18*t)); float hub=smoothstep(R*.16,R*.22,r); float sp=abs(sin(an*2.5))*r; float win=smoothstep(R*.34,R*.40,r)*smoothstep(R*.68,R*.62,r)*smoothstep(R*.08,R*.13,sp); return o*hub*(1.-win); }
 void main(){
   int look=int(vFx.x+.5); vec3 vL=clamp(vLp,vec3(-.484),vec3(.484));
-  vec3 n=normalize(vNL), v=normalize(vRd), col=vCol.rgb;
+  vec3 n=normalize(vNL), v=normalize(vRd), col=vCol.rgb; bool skin=look<6||(look>12&&look<19);
 float sg=uSurge*pow(.5+.5*sin(vW.x*.9-vW.z*.9+vW.y*1.2-uTime*4.5),3.);
   float ndv=clamp(-dot(n,v),0.,1.);
   float fr=pow(1.-ndv,3.);
@@ -109,13 +113,46 @@ float sg=uSurge*pow(.5+.5*sin(vW.x*.9-vW.z*.9+vW.y*1.2-uTime*4.5),3.);
     c=vec3(.035,.04,.055)+vec3(1.,.30,.06)*(core*(.35+.6*pul)+back*.30+front*(.45+.55*pul)); al=.80; spec=.30;
   } else if(look==9){     // star / prism block
     vec3 rb=hsv(fract(pe.x*.5+pe.y*.4-vW.x*.1+uTime*.15)*.17+.07,.55,1.);
-    c=rb*(.55+.6*core)+vec3(1.,.82,.4)*(front*.7+back*.4); al=.86; spec=.9;
+    c=rb*(.42+.42*core)+vec3(1.,.74,.26)*(front*.45+back*.28); al=.86; spec=.6;
   } else if(look==10){    // bubble: thin film
     float th=fr*2.2+vn(vL.xy*4.+uTime*.35+vSeed*9.)*.9; vec3 film=.5+.5*cos(6.2832*(th+vec3(0.,.33,.62)));
     film=mix(film,vec3(.55,.9,1.),.45);
     float rim=pow(1.-ndv,2.2);
     c=col*(.20+.38*core)+film*rim*1.05+film*.10; al=.34+rim*.5; spec=1.;
-  } else if(look>=11){    // landing preview
+  } else if(look==13){    // frosted crystal: cloudy skin, sharp cleavage planes and a clear heart
+    vec3 s=vL+rd*tx*.42; float pl=0.; for(int i=0;i<4;i++){ float f=float(i)+vSeed*13.; vec3 d=normalize(vec3(h11(f*3.1)-.5,h11(f*5.7)-.5,h11(f*9.3)-.5)+.001); float u=dot(s,d)*2.6+h11(f*2.3); float e=abs(fract(u)-.5); pl+=smoothstep(.5,.1,e)*.16+smoothstep(.035,.0,e)*.55; }
+    vec2 uv=faceUV(n,vL); float m=max(abs(uv.x),abs(uv.y)); float fr2=smoothstep(.10,.50,m+(vn(uv*13.+vSeed*9.)-.5)*.34);
+    float tw=pow(max(0.,sin(h21(floor(uv*15.+vSeed*40.))*40.+uTime*2.2+dot(v,vec3(19.,7.,13.)))),24.)*fr2*smoothstep(.48,.12,length(fract(uv*15.+vSeed*40.)-.5));
+    c=col*(.36+.42*core+pl*.62)+et*col*.16+mix(col,vec3(.80,.93,1.),.28)*fr2*.26+back*col*.30+tw*vec3(.8,.92,1.)*.8; al=.72+.2*fr2; spec=.8;
+  } else if(look==14){    // molten lava glass: a lava lamp inside a cooling, cracked shell
+    float bl=0.; for(int i=0;i<4;i++){ float f=float(i)*2.7+vSeed*30.; vec3 bp=vec3(sin(uTime*.5+f)*.20,sin(uTime*(.35+.1*h11(f))+f*1.7)*.30,cos(uTime*.43+f*1.3)*.20); float t=dot(bp-vL,rd); float d=length(vL+rd*t-bp); float R=.13+.08*h11(f+4.); bl+=exp(-d*d/(R*R)); }
+    bl=smoothstep(.45,1.25,bl); float q=vn3(vL*4.2+vSeed*30.+vec3(0.,uTime*.06,0.))*.65+vn3(vL*9.+vSeed*11.)*.35; float ck=smoothstep(.055,.0,abs(q-.5)); float crust=smoothstep(.34,.48,max(abs(vL.x),max(abs(vL.y),abs(vL.z))))*.5;
+    vec3 hot=mix(col*1.15,vec3(1.1,.72,.25),.25); c=col*(.16+.30*core)*(1.-.4*crust)+mix(col,hot,bl*.6)*bl*.62+hot*ck*(.42+.16*sin(uTime*2.+vSeed*20.))+back*col*.25; al=.88; spec=.45;
+  } else if(look==15){    // soap bubble: rainbow film sliding over a nearly empty cube
+    float th=fr*1.5+vn3(vL*2.3+vec3(uTime*.16,-uTime*.22,vSeed*20.))*2.1+vL.y*.5; float k=fract(th); vec3 A1=vec3(.20,.85,.95),A2=vec3(.35,.95,.45),A3=vec3(1.,.82,.25),A4=vec3(.30,.50,1.); vec3 film=k<.25?mix(A1,A2,k*4.):k<.5?mix(A2,A3,k*4.-1.):k<.75?mix(A3,A4,k*4.-2.):mix(A4,A1,k*4.-3.);
+    float rim=pow(1.-ndv,1.6); c=col*(.34+.40*core)+film*(.16+rim*.75)+back*film*.28; al=.46+rim*.4; spec=1.;
+  } else if(look==16){    // clockwork: one big cog turning inside tinted glass
+    c=col*(.20+.16*core)+back*col*.42+front*col*.12; al=.74; float dr=step(.5,fract(floor(vW.x+.5)*.5+floor(vW.z+.5)*.5))*2.-1.;
+    float t2=(-.30-vL.y)*inv.y; if(t2>0.&&t2<tx){ vec3 p=vL+rd*t2; float g=cog(p.xz-vec2(.10,-.10),.25,7.,-uTime*.9*dr); c=mix(c,col*.50+vec3(.10,.07,.03),g); }
+    float t1=(.16-vL.y)*inv.y; if(t1>0.&&t1<tx){ vec3 p=vL+rd*t1; float g=cog(p.xz,.40,8.,uTime*.55*dr); float sh=.80+.22*dot(normalize(p.xz+.0001),vec2(.6,-.8)); c=mix(c,mix(col,vec3(1.,.78,.40),.22)*sh*1.02,g); al=max(al,g*.95); } spec=.7;
+  } else if(look==17){    // snow globe: flakes drifting onto a little drift, and a dusting of snow on one corner
+    c=col*(.46+.46*core)+back*col*.35; al=.88;
+    vec3 ep=pe; float he=-.34+.04*sin(ep.x*7.+vSeed*20.)+.03*cos(ep.z*8.+vSeed*9.); float sn=step(ep.y,he); c=mix(c,col*.62+vec3(.10,.13,.17),sn*.7);
+    float fl=0.; for(int i=0;i<7;i++){ float s=float(i)*5.1+vSeed*70.; float ph=fract(h11(s)-uTime*(.07+.06*h11(s+1.))); vec3 bp=vec3((h11(s+2.)-.5)*.78+sin(uTime*.9+s)*.04,-.32+ph*.76,(h11(s+3.)-.5)*.78); float t=dot(bp-vL,rd); fl+=smoothstep(.036,.018,length(vL+rd*t-bp))*step(0.,t)*step(t,tx); } c+=fl*vec3(.62,.68,.74);
+    vec2 cn=vec2(step(.5,vSeed)*2.-1.,step(.5,fract(vSeed*7.))*2.-1.); float cd2=length(vL.xz-cn*.50)+.16*(vn(vL.xz*8.+vSeed*20.)-.5)+max(0.,.46-vL.y)*1.5; float cap=smoothstep(.44,.38,cd2); c=mix(c,vec3(.66,.76,.88)*(.72+.22*clamp(n.y,0.,1.)),cap); al=max(al,cap); spec=.45;
+  } else if(look==18){    // fireworks going off inside midnight glass
+    c=col*(.16+.16*core)+vec3(.01,.02,.06)+back*col*.55+front*col*.25; al=.80; vec3 u1=normalize(cross(rd,vec3(.31,.93,.17))),u2=cross(rd,u1);
+    for(int i=0;i<3;i++){ float f=float(i)*7.3+vSeed*90.; float T=uTime*(.42+.12*h11(f))+h11(f+1.); float id=floor(T),ph=fract(T); vec3 bp=(vec3(h11(id*3.1+f),h11(id*5.3+f)+.25,h11(id*7.7+f))-.5)*.46; float t=dot(bp-vL,rd); if(t<-.1||t>tx+.1) continue; vec3 q=vL+rd*t-bp; vec2 w=vec2(dot(q,u1),dot(q,u2)); w.y+=ph*ph*.08; float r=length(w),R=.34*(1.-exp(-ph*5.)); float sp=pow(.5+.5*cos(atan(w.y,w.x)*11.+id),7.); float b=sp*smoothstep(R+.02,R-.01,r)*smoothstep(R*.25,R,r)*(1.-ph)+exp(-r*r*260.)*smoothstep(.16,.0,ph)*2.; vec3 fc=h11(id+f)<.5?mix(col,vec3(1.,.9,.6),.35)*1.5:vec3(1.5,1.1,.5); c+=fc*b*1.1; al=max(al,min(1.,b)); } spec=.6;
+  } else if(look==19){    // magma: liquid fire, the special sinking block
+    vec3 s=vL+rd*tx*.35; float q=vn3(s*3.0+vec3(0.,uTime*.55,0.)+vSeed*30.); float q2=vn3(vL*7.+vec3(0.,uTime*.9,0.)+q*2.); float h=q*.65+q2*.35; c=mix(vec3(.30,.03,.005),vec3(.86,.20,.012),smoothstep(.28,.50,h)); c=mix(c,vec3(1.12,.56,.07),smoothstep(.53,.70,h)); float dn=smoothstep(.10,.0,abs(fract((vL.y+abs(faceUV(n,vL).x)*.5)*1.5+uTime*.55)-.5)); c+=dn*vec3(.34,.15,.02)*step(abs(n.y),.5); al=.97; spec=.25;
+  } else if(look==20){    // gear block: solid brass with a cog turning in every face
+    vec2 uv=faceUV(n,vL); float g=cog(uv,.35,8.,uTime*.9); float br=vn(uv*vec2(60.,3.)+vSeed*9.)*.10; vec3 bd=vec3(.045,.10,.105)*(1.+br); vec3 ml=vec3(.80,.43,.10)*(.74+.30*dot(normalize(uv+.001),vec2(.6,-.8)))+br*.3; c=mix(bd,ml,g); float fr2=smoothstep(.385,.40,max(abs(uv.x),abs(uv.y))); c=mix(c,vec3(.56,.29,.07)*(.85+br*2.),fr2); vec2 rv=abs(uv)-.435; c+=smoothstep(.030,.018,length(rv))*vec3(.35,.24,.08); c+=smoothstep(.07,.03,length(uv))*vec3(.05,.65,.60); al=1.; spec=.5;
+  } else if(look==21){    // present: wrapping paper, ribbon and a glint
+    vec2 uv=faceUV(n,vL); vec2 q=abs(uv); float rb=smoothstep(.085,.072,min(q.x,q.y)); float ed=smoothstep(.072,.085,min(q.x,q.y))*smoothstep(.10,.087,min(q.x,q.y)); vec2 st=fract(uv*5.)-.5; float dt=smoothstep(.17,.12,length(st)); c=mix(col*.80,mix(col,vec3(.9),.5),dt*.55)*(1.-ed*.35); float sw=.75+.35*sin((uv.x+uv.y)*9.-uTime*2.2); c=mix(c,vec3(.86,.52,.09)*sw,rb); if(n.y>.5){ float an=atan(uv.y,uv.x),r=length(uv); float bow=smoothstep(.03,-.02,r-.23*abs(sin(an*2.+.0))); c=mix(c,vec3(1.,.64,.14)*(.6+.6*r/.23),bow); c=mix(c,vec3(1.,.66,.15),smoothstep(.065,.05,r)); } al=1.; spec=.5;
+  } else if(look==22){    // rocket block: midnight tube, gold chevrons racing upwards and a fuse on top
+    vec2 uv=faceUV(n,vL); bool top=abs(n.y)>.5; vec3 bs=mix(vec3(.02,.05,.24),vec3(.05,.17,.60),top?.45:uv.y+.5); float k; if(top){ float an=atan(uv.y,uv.x),r=length(uv); k=smoothstep(.0,.06,.34*(.62+.38*cos(an*5.-uTime*.8))-r); } else { float ch=fract((uv.y-abs(uv.x)*.8)*2.2-uTime*1.1); k=smoothstep(.0,.08,ch)*smoothstep(.36,.28,ch)*smoothstep(.40,.36,abs(uv.x)); }
+    c=mix(bs,vec3(1.,.60,.10),k); float st=step(.95,h21(floor(uv*17.+vSeed*30.)))*(1.-k); c+=st*(.3+.3*sin(uTime*4.+uv.x*50.))*vec3(.5,.7,1.); c=mix(c,vec3(.62,.36,.07),smoothstep(.43,.455,max(abs(uv.x),abs(uv.y)))); al=.98; spec=.4;
+  } else if(look>=11&&look<13){    // landing preview
     float st=smoothstep(.35,.5,abs(fract((vL.x+vL.y+vL.z)*2.6-uTime*.9)-.5)*1.4);
     vec3 gc=look==12?vec3(1.,.16,.10):col;
     c=gc*(.25+.22*st)+gc*(front*1.25+back*.45); al=.30+front*.45; spec=.15;
@@ -126,8 +163,8 @@ float sg=uSurge*pow(.5+.5*sin(vW.x*.9-vW.z*.9+vW.y*1.2-uTime*4.5),3.);
   // light from above keeps stacked blocks readable
   c*=.80+.30*clamp(n.y*.8+.35,0.,1.);
   if(uCaustic>0.){ vec2 q=vW.xz*1.3+vW.y*.4; float ca=pow(abs(sin(q.x*2.1+uTime*.9+sin(q.y*1.7+uTime*.6)*1.5)*sin(q.y*2.3-uTime*.7+sin(q.x*1.9)*1.4)),6.); c+=ca*uCaustic*vec3(.45,.85,.9)*clamp(n.y+.25,0.,1.); }
-  er=mix(er,er*(col*1.7+.12),look<6?.62:look==8?.8:.2); vec3 hi=er*(fr*.80+.045)*spec*2. + front*(col*.5+.08)*.42*spec;
-  c+=col*glow*(.35+.9*core+front*.8); if(look<6) hi+=vec3(1.,.62,.16)*(front*.9+fr*.5)*sg;
+  er=mix(er,er*(col*1.7+.12),skin?.62:look==8?.8:look>18?.75:.2); vec3 hi=er*(fr*.80+.045)*spec*2. + front*(col*.5+.08)*.42*spec;
+  c+=col*glow*(.35+.9*core+front*.8); if(skin) hi+=vec3(1.,.62,.16)*(front*.9+fr*.5)*sg;
   c=mix(c,vec3(1.5,1.45,1.3)+col*.8,clamp(vFx.z,0.,1.)*(look==2?.55:.85));
   al=clamp(al+fr*.3+vFx.z*.5,0.,1.);
   gl_FragColor=vec4((c*al+hi)*a,al*a);
@@ -166,7 +203,7 @@ export class Blocks {
         arr.aPos.array.set([b.x, b.y, b.z, b.yaw || 0], o);
         arr.aScale.array.set([b.sx, b.sy, b.sz, b.seed || 0], o);
         arr.aCol.array.set([b.r, b.g, b.b, b.a], o);
-        arr.aFx.array.set([b.look, b.glow || 0, b.flash || 0, 0], o);
+        arr.aFx.array.set([b.look, b.glow || 0, b.flash || 0, b.tilt || 0], o);
       }
       for (const k in arr) { arr[k].clearUpdateRanges(); arr[k].addUpdateRange(0, n * 4); arr[k].needsUpdate = true; }
       g.instanceCount = n;

@@ -14,31 +14,44 @@ function parse(def) {
   def.split('|').forEach((layer, y) => layer.split('/').forEach((row, z) => [...row].forEach((c, x) => { if (c === '1') cells.push([x, y, z]); })));
   return cells;
 }
-const norm = (cells) => {
-  const mx = Math.min(...cells.map((c) => c[0])), mz = Math.min(...cells.map((c) => c[2]));
-  return cells.map(([x, y, z]) => [x - mx, y, z - mz]).sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[0] - b[0]);
-};
-const key = (cells) => cells.map((c) => c.join()).join(';');
+const order = (a, b) => a[1] - b[1] || a[2] - b[2] || a[0] - b[0];
+const key = (cells) => cells.map((c) => c.join()).sort().join(';');
+// Quarter turns. y spins the piece on the spot, x tips it towards you, z rolls it sideways.
+const TURN = { y: ([x, y, z]) => [-z, y, x], x: ([x, y, z]) => [x, -z, y], z: ([x, y, z]) => [-y, x, z] };
 
-export const SHAPES = {};
-for (const [id, def] of Object.entries(DEFS)) {
-  const rots = [];
-  let c = norm(parse(def));
-  for (let i = 0; i < 4; i++) {
-    rots.push(c);
-    c = norm(c.map(([x, y, z]) => [-z, y, x]));
-  }
-  const uniq = [];
-  const seen = new Set();
-  rots.forEach((r, i) => { if (!seen.has(key(r))) { seen.add(key(r)); uniq.push(i); } });
-  SHAPES[id] = { id, rots, uniq, size: rots[0].length, flat: rots[0].every((p) => p[1] === 0) };
+/** Turns a set of cells n quarter turns around an axis. The cell order is kept, so per-cell extras such as gems stay put. */
+export function rotateCells(cells, axis = 'y', n = 1) {
+  let r = cells;
+  for (let i = 0; i < n; i++) r = r.map(TURN[axis]);
+  const m = [0, 1, 2].map((k) => Math.min(...r.map((c) => c[k])));
+  return r.map((c) => [c[0] - m[0], c[1] - m[1], c[2] - m[2]]);
 }
 
-/** Rotates one set of cells a quarter turn while keeping the cell order (so per-cell extras such as gems stay put). */
-export function rotateCells(cells) {
-  const r = cells.map(([x, y, z]) => [-z, y, x]);
-  const mx = Math.min(...r.map((c) => c[0])), mz = Math.min(...r.map((c) => c[2]));
-  return r.map(([x, y, z]) => [x - mx, y, z - mz]);
+/** Every distinct way a piece can stand, nearest first: [{ cells, ops }], where ops are the turns that get there ('yyx'). */
+const known = new Map();
+export function orientations(cells) {
+  const id = cells.map((c) => c.join()).join(';');
+  if (known.has(id)) return known.get(id);
+  const seen = new Set([key(cells)]), out = [{ cells, ops: '' }];
+  for (let i = 0; i < out.length; i++) for (const ax of 'yxz') {
+    const c = rotateCells(out[i].cells, ax), k = key(c);
+    if (!seen.has(k)) { seen.add(k); out.push({ cells: c, ops: out[i].ops + ax }); }
+  }
+  if (known.size > 4000) known.clear();
+  known.set(id, out); return out;
+}
+
+export const SHAPES = {};
+function define(id, cells) {
+  const rots = orientations(rotateCells(cells.slice().sort(order), 'y', 0)).map((o) => o.cells);
+  return (SHAPES[id] = { id, rots, size: cells.length, flat: cells.every((p) => p[1] === 0) });
+}
+for (const [id, def] of Object.entries(DEFS)) define(id, parse(def));
+/** Registers a made-to-measure shape (used for lifeline pieces) and returns its id. */
+export function customShape(cells) {
+  const c = rotateCells(cells, 'y', 0), id = 'cut:' + key(c);
+  if (!SHAPES[id]) define(id, c);
+  return id;
 }
 
 export const POOLS = {

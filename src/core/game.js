@@ -1,9 +1,13 @@
 // Pure game rules. No rendering, no DOM. Every mutation returns a list of "steps" the view plays back in order.
-import { SHAPES, POOLS, weighted, rotateCells } from './pieces.js';
+import { SHAPES, POOLS, weighted, rotateCells, customShape } from './pieces.js';
 import { makeRng } from './rng.js';
 
 export const COLORS = 7;
 const DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+// Special blocks: the goal (and statistic) each one counts towards.
+export const KINDS = { ice: 'ice', bomb: 'bombs', bubble: 'bubbles', vine: 'vines', hole: 'holes', magma: 'magma', gear: 'gears', gift: 'gifts', rocket: 'rockets' };
+const CARRIED = ['bomb', 'ice', 'bubble', 'magma', 'gear', 'gift', 'rocket']; // kinds that can arrive inside a piece
 
 // Footprints: a layer only has to fill the cells marked here.
 export const FOOTPRINTS = {
@@ -25,7 +29,7 @@ export class Game {
    *      goals {type: amount}, moves, preset(game), vineEvery, vineGrow, vineCap, holeEvery, powers, ramp
    */
   constructor(cfg, seed = (Math.random() * 2 ** 32) >>> 0) {
-    this.cfg = { pool: 'easy', help: 0.6, gemRate: 0, bombRate: 0, iceRate: 0, bubbleRate: 0, shape: 'square', vineEvery: 0, vineGrow: 1, vineCap: 99, holeEvery: 0, goals: null, moves: 0, ramp: false, ...cfg };
+    this.cfg = { pool: 'easy', help: 0.6, gemRate: 0, bombRate: 0, iceRate: 0, bubbleRate: 0, magmaRate: 0, gearRate: 0, giftRate: 0, rocketRate: 0, magmaEvery: 0, gearEvery: 0, rescues: 0, shape: 'square', vineEvery: 0, vineGrow: 1, vineCap: 99, holeEvery: 0, goals: null, moves: 0, ramp: false, ...cfg };
     this.n = cfg.n; this.h = cfg.h ?? cfg.n;
     this.seed = seed; this.rng = makeRng(seed);
     const n = this.n, fp = FOOTPRINTS[this.cfg.shape];
@@ -37,8 +41,9 @@ export class Game {
     this.combo = 0; this.comboLeft = 0; this.bestCombo = 0;
     this.comboWindow = Math.round(this.area / 3.6) + 1;
     this.charge = 0; this.surge = 0;
+    this.rescues = this.cfg.rescues ? this.cfg.rescues - (seed & 1) : 0; this.rescuedAt = -99; // lifelines left this game
     this.powers = { hammer: 1, prism: 1, swap: 1, ...(cfg.powers || {}) };
-    this.stats = { gems: 0, ice: 0, vines: 0, holes: 0, bubbles: 0, bombs: 0, lines: 0, layers: 0, perfect: 0, maxMulti: 0, cells: 0 };
+    this.stats = { gems: 0, ice: 0, vines: 0, holes: 0, bubbles: 0, bombs: 0, magma: 0, gears: 0, gifts: 0, rockets: 0, lines: 0, layers: 0, perfect: 0, maxMulti: 0, cells: 0 };
     this.over = null; // 'win' | 'stuck' | 'moves'
     this.tray = [null, null, null];
     this.cfg.preset?.(this);
@@ -67,8 +72,7 @@ export class Game {
   }
   /** Does this piece fit on layer y in any rotation? */
   fitsLayer(piece, y) {
-    for (const r of SHAPES[piece.shape].uniq) {
-      const cells = SHAPES[piece.shape].rots[r];
+    for (const cells of SHAPES[piece.shape].rots) {
       for (let z = 0; z < this.n; z++) for (let x = 0; x < this.n; x++) if (this.canPlace(cells, x, y, z)) return true;
     }
     return false;
@@ -89,12 +93,10 @@ export class Game {
     });
     const special = (k) => { const e = extras[r.int(extras.length)]; if (e.k === 'block') { e.k = k; e.gem = false; } };
     const lv = this.cfg.ramp ? Math.min(1, (this.level - 1) / 4) : 1;
-    if (r() < c.bombRate * lv) special('bomb');
-    if (r() < c.iceRate * lv) special('ice');
-    if (r() < c.bubbleRate * lv) special('bubble');
+    for (const k of CARRIED) if (c[k + 'Rate'] && r() < c[k + 'Rate'] * lv) special(k);
     return { shape, cells, color: r.int(COLORS), extras, uid: this.nextId++ };
   }
-  get help() { return this.cfg.ramp ? Math.max(0, this.cfg.help - (this.level - 1) * 0.05) : this.cfg.help; }
+  get help() { return this.cfg.ramp ? Math.max(0, this.cfg.help - (this.level - 1) * 0.07) : this.cfg.help; }
 
   /** How nicely can this shape land right now? Rewards finishing layers and snug fits. */
   fitScore(shape) {
@@ -102,8 +104,7 @@ export class Game {
     for (let y = 0; y < this.h; y++) {
       const have = this.layerCount(y);
       if (have === this.area) continue;
-      for (const ri of SHAPES[shape].uniq) {
-        const cells = SHAPES[shape].rots[ri];
+      for (const cells of SHAPES[shape].rots) {
         const here = cells.filter((c) => c[1] === 0).length;
         for (let z = 0; z < this.n; z++) for (let x = 0; x < this.n; x++) {
           if (!this.canPlace(cells, x, y, z)) continue;
@@ -121,14 +122,50 @@ export class Game {
     }
     return best;
   }
+  /** Share of the current pool that still fits somewhere, 0..1. */
+  mobility() { let all = 0, ok = 0; for (const [s, w] of Object.entries(this.pool())) { all += w; if (this.fitsAnywhere({ shape: s })) ok += w; } return ok / all; }
+  /** The pieces that would finish the nearly-full layer that is quickest to finish, or null. */
+  perfectFit(slots) {
+    let best = null;
+    for (let y = 0; y < this.h; y++) {
+      const gaps = []; let blocked = false;
+      for (const [x, z, c] of this.layer(y)) if (!c) gaps.push([x, y, z]); else if (!isFilled(c)) blocked = true;
+      if (blocked || !gaps.length) continue;
+      const groups = [], left = new Set(gaps.map((g) => g.join()));
+      for (const g of gaps) {
+        if (!left.delete(g.join())) continue;
+        const part = [g];
+        for (let i = 0; i < part.length; i++) for (const [dx, dz] of DIR4) { const q = [part[i][0] + dx, y, part[i][2] + dz]; if (left.delete(q.join())) part.push(q); }
+        groups.push(part);
+      }
+      if (groups.length > slots || groups.some((p) => p.length > 7)) continue;
+      const cost = groups.length * 20 + gaps.length;
+      if (!best || cost < best.cost) best = { cost, y, groups };
+    }
+    return best;
+  }
+  /** Endless modes watch the cube: when the end is near, a few times per game, the next piece is cut to fit. */
+  rescue(slots) {
+    if (this.rescues <= 0 || this.moves - this.rescuedAt < 10) return false;
+    const fit = this.perfectFit(slots.length);
+    if (!fit) return false;
+    fit.groups.forEach((cells, i) => {
+      const shape = customShape(cells), m = [0, 1, 2].map((k) => Math.min(...cells.map((c) => c[k])));
+      this.tray[slots[i]] = { shape, cells: cells.map((c) => c.map((v, k) => v - m[k])), color: 3, extras: cells.map(() => ({ k: 'star', gem: false })), uid: this.nextId++, lifeline: true };
+    });
+    this.rescues--; this.rescuedAt = this.moves; this.saved = { t: 'rescue', y: fit.y, slots: slots.slice(0, fit.groups.length) };
+    return true;
+  }
+  /** Deals and reports it, plus the lifeline if one was handed out. */
+  dealInto(steps, extra = {}) { this.saved = null; this.deal(); steps.push({ t: 'deal', ...extra }); if (this.saved) steps.push(this.saved); }
   deal() {
     const pool = this.pool();
-    const r = this.rng;
+    const r = this.rng, memo = {}, worth = (s) => (memo[s] ??= this.fitScore(s));
     const draw = () => {
       if (r() >= this.help) return weighted(r, pool);
       let best = null, bs = -Infinity;
       for (let k = 0; k < 5; k++) {
-        const s = weighted(r, pool), v = this.fitScore(s) + r() * 0.5;
+        const s = weighted(r, pool), v = worth(s) + r() * 0.5;
         if (v > bs) { bs = v; best = s; }
       }
       return best;
@@ -145,14 +182,15 @@ export class Game {
       if (ok.length) pick[r.int(3)] = r.pick(ok);
     }
     this.tray = pick.map((s) => this.makePiece(s));
+    if (this.rescues > 0 && this.grid.filter(Boolean).length > this.area * this.h * 0.66 && this.mobility() < 0.3) this.rescue([1, 0, 2]);
     // goals can never run dry: if the cube no longer holds enough gems/ice/bombs/bubbles, the next pieces bring some
-    for (const type of ['gems', 'ice', 'bombs', 'bubbles']) {
+    for (const [type, kind] of [['gems', ''], ...CARRIED.map((k) => [KINDS[k], k])]) {
       let need = this.missing(type);
       for (const p of this.tray) {
         if (need <= 0) break;
         const e = p.extras[r.int(p.extras.length)];
         if (e.k !== 'block' || e.gem) continue;
-        if (type === 'gems') e.gem = true; else e.k = { ice: 'ice', bombs: 'bomb', bubbles: 'bubble' }[type];
+        if (!kind) e.gem = true; else e.k = kind;
         need--;
       }
     }
@@ -161,7 +199,7 @@ export class Game {
   missing(type) {
     const goal = this.cfg.goals?.[type];
     if (!goal) return 0;
-    const is = { gems: (c) => c.gem, ice: (c) => c.k === 'ice', bombs: (c) => c.k === 'bomb', bubbles: (c) => c.k === 'bubble', vines: (c) => c.k === 'vine', holes: (c) => c.k === 'hole' }[type];
+    const is = type === 'gems' ? (c) => c.gem : (c) => KINDS[c.k] === type;
     const have = this.grid.filter((c) => c && is(c)).length + this.tray.reduce((n, p) => n + (p ? p.extras.filter(is).length : 0), 0);
     return goal - this.goalValue(type) - have;
   }
@@ -169,7 +207,7 @@ export class Game {
   pool() {
     const a = typeof this.cfg.pool === 'string' ? POOLS[this.cfg.pool] : this.cfg.pool;
     if (!this.cfg.poolHard) return a;
-    const b = POOLS[this.cfg.poolHard], k = Math.min(1, (this.level - 1) / 12), out = {};
+    const b = POOLS[this.cfg.poolHard], k = Math.min(1, (this.level - 1) / 8), out = {};
     for (const s of new Set([...Object.keys(a), ...Object.keys(b)])) { const w = (a[s] || 0) * (1 - k) + (b[s] || 0) * k; if (w > 0.01) out[s] = w; }
     return out;
   }
@@ -179,8 +217,7 @@ export class Game {
     const order = shapes.slice().sort((a, b) => SHAPES[b].size - SHAPES[a].size);
     let ok = true;
     outer: for (const s of order) {
-      for (let y = 0; y < this.h; y++) for (const ri of SHAPES[s].uniq) for (let z = 0; z < this.n; z++) for (let x = 0; x < this.n; x++) {
-        const cells = SHAPES[s].rots[ri];
+      for (let y = 0; y < this.h; y++) for (const cells of SHAPES[s].rots) for (let z = 0; z < this.n; z++) for (let x = 0; x < this.n; x++) {
         if (this.canPlace(cells, x, y, z)) {
           for (const [cx, cy, cz] of cells) { const i = this.i(x + cx, y + cy, z + cz); this.grid[i] = { k: 'ghost' }; ghost.push(i); }
           continue outer;
@@ -191,7 +228,8 @@ export class Game {
     for (const i of ghost) this.grid[i] = null;
     return ok;
   }
-  rotate(slot) { const p = this.tray[slot]; if (p) p.cells = rotateCells(p.cells); return p; }
+  /** axis: 'y' spins on the spot, 'x' tips, 'z' rolls. */
+  rotate(slot, axis = 'y', n = 1) { const p = this.tray[slot]; if (p) p.cells = rotateCells(p.cells, axis, n); return p; }
 
   // ---------- scoring
   add(pts) { const p = Math.round(pts * (this.surge > 0 ? 2 : 1)); this.score += p; return p; }
@@ -231,18 +269,21 @@ export class Game {
     }
     if (this.checkGoals(steps)) return;
     this.hazards(steps);
+    if (this.over || this.checkGoals(steps)) return;
     const c = this.cfg;
     if (c.ramp) { // level up every few clears
       const lv = 1 + Math.floor(this.clears / (c.levelStep ?? 3));
       if (lv > this.level) { this.level = lv; steps.push({ t: 'level', level: lv }); }
     }
     if (this.cfg.moves && this.moves >= this.cfg.moves) { this.over = 'moves'; steps.push({ t: 'lose', why: 'moves' }); return; }
-    if (this.tray.every((t) => !t)) { this.deal(); steps.push({ t: 'deal' }); }
+    if (this.tray.every((t) => !t)) this.dealInto(steps);
     this.checkStuck(steps);
   }
   checkStuck(steps) {
     if (this.over || this.anyMove()) return;
     if (this.powers.hammer || this.powers.swap || (this.powers.prism && this.grid.some((c, i) => !c && this.mask[i % (this.n * this.n)]))) { steps.push({ t: 'stuck' }); return; }
+    const open = [0, 1, 2].sort((a, b) => (this.tray[a] ? 1 : 0) - (this.tray[b] ? 1 : 0)); // empty slots first
+    if (this.rescue(open)) { steps.push(this.saved); return; }
     this.over = 'stuck'; steps.push({ t: 'lose', why: 'stuck' });
   }
   /** The player gives up while only power-ups could save them. */
@@ -314,6 +355,22 @@ export class Game {
         if (this.destroy(c)) gems++;
         (c.k === 'vine' ? vines : removed).push({ ...c });
       }
+      // rockets shoot straight up and down, taking their whole column with them, and set off any rocket they meet
+      const rockets = removed.filter((c) => c.k === 'rocket');
+      for (let i = 0; i < rockets.length; i++) for (let y = 0; y < this.h; y++) {
+        const c = this.at(rockets[i].x, y, rockets[i].z);
+        if (!c || hit.has(y)) continue;
+        if (c.k === 'ice' && c.hp > 1) { c.hp--; cracked.push({ ...c }); continue; }
+        if (this.destroy(c)) gems++;
+        (c.k === 'vine' ? vines : removed).push({ ...c });
+        if (c.k === 'rocket') rockets.push({ ...c });
+      }
+      // presents: every one holds something good
+      const gifts = removed.filter((c) => c.k === 'gift').map((c) => {
+        const got = this.rng.pick(['hammer', 'prism', 'swap', 'points', 'points', 'surge']);
+        if (got === 'points') this.add(750); else if (got === 'surge') this.addCharge(50); else this.powers[got]++;
+        return { ...c, got };
+      });
       // vines directly above or below a cleared layer wither too
       for (const y of full) for (const ny of [y - 1, y + 1]) if (ny >= 0 && ny < this.h) for (const [, , c] of [...this.layer(ny)]) if (c?.k === 'vine') { this.destroy(c); vines.push({ ...c }); }
 
@@ -328,7 +385,7 @@ export class Game {
       if (perfect) this.stats.perfect++;
       const pts = this.add((base + gems * 500) * mult + vines.length * 40 + (perfect ? 2500 : 0));
       this.addCharge(26 * full.length + gems * 8);
-      steps.push({ t: 'clear', layers: [...hit].sort((a, b) => a - b), full, bombs, removed, cracked, vines, gems, combo: this.combo, mult, pts, perfect, cascade: guard, layersHit });
+      steps.push({ t: 'clear', layers: [...hit].sort((a, b) => a - b), full, bombs, rockets, gifts, removed, cracked, vines, gems, combo: this.combo, mult, pts, perfect, cascade: guard, layersHit });
 
       // cleared layers with nothing left in them are taken out, everything above slides down
       const low = Math.min(...hit);
@@ -358,7 +415,7 @@ export class Game {
   destroy(c) {
     this.remove(c);
     const s = this.stats;
-    if (c.k === 'ice') s.ice++; else if (c.k === 'vine') s.vines++; else if (c.k === 'hole') s.holes++; else if (c.k === 'bubble') s.bubbles++;
+    if (KINDS[c.k] && c.k !== 'bomb') s[KINDS[c.k]]++; // bombs count when they go off
     if (c.gem) s.gems++;
     return !!c.gem;
   }
@@ -397,10 +454,27 @@ export class Game {
       }
       if (grown.length) steps.push({ t: 'spread', vines: grown });
     }
+    // magma melts its way down through empty squares, one layer at a time
+    if (c.magmaEvery && this.moves % c.magmaEvery === 0) {
+      const sunk = [];
+      for (const m of this.grid.filter((v) => v?.k === 'magma').sort((a, b) => a.y - b.y)) {
+        if (m.y === 0 || this.grid[this.i(m.x, m.y - 1, m.z)]) continue;
+        this.remove(m); m.y--; this.grid[this.i(m.x, m.y, m.z)] = m; sunk.push({ id: m.id, x: m.x, y: m.y, z: m.z });
+      }
+      if (sunk.length) { const was = this.clears; steps.push({ t: 'sink', moves: sunk }); this.resolve(steps); if (this.clears > was) this.comboLeft = this.comboWindow; }
+    }
+    // clockwork: every layer with a gear block in it makes a quarter turn
+    if (c.gearEvery && this.moves % c.gearEvery === 0) for (let y = 0; y < this.h; y++) {
+      const cells = [...this.layer(y)].map(([, , v]) => v).filter(Boolean);
+      if (!cells.some((v) => v.k === 'gear')) continue;
+      for (const v of cells) this.remove(v);
+      for (const v of cells) { [v.x, v.z] = [this.n - 1 - v.z, v.x]; this.grid[this.i(v.x, y, v.z)] = v; }
+      steps.push({ t: 'turn', y, moves: cells.map((v) => ({ id: v.id, x: v.x, y, z: v.z })) });
+    }
     // endless modes: from level 4 on, loose blobs drip into the cube now and then
-    if (c.ramp && this.level >= 4 && this.moves % Math.max(3, c.dripEvery - Math.floor(this.level / 2)) === 0) {
+    if (c.ramp && this.level >= 4 && this.moves % Math.max(2, c.dripEvery - Math.floor(this.level / 2)) === 0) {
       const free = this.freeCells(), cells = [];
-      for (let k = 0; k < 1 + Math.floor(this.level / 7) && free.length > 1; k++) {
+      for (let k = 0; k < 1 + Math.floor(this.level / 5) && free.length > 1; k++) {
         const [x, y, z] = free.splice(r.int(free.length), 1)[0];
         cells.push(this.put(x, y, z, { c: r.int(COLORS), k: r() < 0.15 + this.level * 0.015 ? 'ice' : 'block', hp: 1 }));
         const n = cells.at(-1); if (n.k === 'ice') n.hp = 2;
@@ -418,7 +492,7 @@ export class Game {
   // ---------- goals
   goalValue(type) {
     const s = this.stats;
-    return { layers: s.layers, gems: s.gems, ice: s.ice, vines: s.vines, holes: s.holes, bubbles: s.bubbles, bombs: s.bombs, score: this.score, combo: this.bestCombo, lines: s.lines }[type];
+    return type === 'score' ? this.score : type === 'combo' ? this.bestCombo : s[type];
   }
   checkGoals(steps) {
     if (!this.cfg.goals) return false;
@@ -434,10 +508,10 @@ export class Game {
     if (this.over || !this.powers[kind]) return null;
     const steps = [];
     if (kind === 'swap') {
-      this.powers.swap--; this.deal();
+      this.powers.swap--; const got = []; this.dealInto(got, { swap: true });
       // a swap bought with a power-up should always be worth it
       for (let t = 0; t < 20 && !this.anyMove(); t++) this.deal();
-      steps.push({ t: 'deal', swap: true }); this.checkStuck(steps); return steps;
+      steps.push(...got); this.checkStuck(steps); return steps;
     }
     const c = this.at(x, y, z);
     if (kind === 'hammer') {
@@ -463,8 +537,8 @@ export class Game {
 }
 
 export const CLASSIC = {
-  beginner: { label: 'Beginner', n: 4, h: 4, pool: 'easy', poolHard: 'tough4', help: 0.62, bombRate: 0.05, ramp: true, dripEvery: 9, blurb: '4×4×4, flat pieces' },
-  medium: { label: 'Medium', n: 5, h: 5, pool: 'mid', poolHard: 'hard', help: 0.6, bombRate: 0.07, iceRate: 0.03, ramp: true, dripEvery: 9, blurb: '5×5×5, bigger shapes' },
-  expert: { label: 'Expert', n: 6, h: 6, pool: 'deep', poolHard: 'abyss', help: 0.6, bombRate: 0.08, iceRate: 0.04, ramp: true, dripEvery: 10, levelStep: 2, blurb: '6×6×6, multi-layer pieces' },
+  beginner: { label: 'Beginner', n: 4, h: 4, pool: 'easy', poolHard: 'tough4', help: 0.62, bombRate: 0.05, ramp: true, rescues: 3, dripEvery: 9, blurb: '4×4×4, flat pieces' },
+  medium: { label: 'Medium', n: 5, h: 5, pool: 'mid', poolHard: 'hard', help: 0.6, bombRate: 0.07, iceRate: 0.03, ramp: true, rescues: 3, dripEvery: 9, blurb: '5×5×5, bigger shapes' },
+  expert: { label: 'Expert', n: 6, h: 6, pool: 'deep', poolHard: 'abyss', help: 0.6, bombRate: 0.08, iceRate: 0.04, ramp: true, rescues: 3, dripEvery: 10, levelStep: 2, blurb: '6×6×6, multi-layer pieces' },
 };
 export const GEM_RATE = 0.09;

@@ -3,7 +3,7 @@ import { INSTR, DRUMS, SFX, SR, norm, impulse } from './dsp.js';
 import { SONGS, KITS, chord, parseBar, midi } from './songs.js';
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 const PENT = { maj: [0, 2, 4, 7, 9], min: [0, 3, 5, 7, 10] };
-const WORLD = { classic: ['snapGlass', 'shatter'], forest: ['snapWood', 'woodcrash'], ocean: ['snapWater', 'splash'], space: ['snapSynth', 'zap'] };
+const WORLD = { classic: ['snapGlass', 'shatter'], forest: ['snapWood', 'woodcrash'], ocean: ['snapWater', 'splash'], space: ['snapSynth', 'zap'], ember: ['snapStone', 'quake'], clock: ['snapBrass', 'clank'], xmas: ['snapSnow', 'jingle'], newyear: ['snapPop', 'firework'] };
 const LEVEL = { kalimba: 0.66, marimba: 0.56, epiano: 0.52, steel: 0.54, pluck: 0.5, lead: 0.36, flute: 0.2, pad: 0.17, punch: 0.36, round: 0.4, drive: 0.34, chime: 0.44 };
 
 export class AudioEngine {
@@ -78,14 +78,14 @@ export class AudioEngine {
     for (const [d, pat] of Object.entries(kit)) {
       const v = +pat[i]; if (!v) continue;
       if (intro && d !== 'shaker' && !(d === 'kick' && this.bar > 1)) continue; if (brk && d !== 'shaker' && d !== 'hat') continue; if (I < 1 && d === 'open') continue;
-      const gain = m(v) * { kick: 0.4, snare: 0.36, clap: 0.36, hat: 0.24, open: 0.2, shaker: 0.22, rim: 0.28, conga: 0.34 }[d] * (0.9 + Math.random() * 0.2);
-      this.voice('d:' + d, { at: t, gain, out: d === 'kick' ? this.duck : B, pan: { hat: 0.25, shaker: -0.3, conga: 0.35, open: 0.2 }[d] || 0, send: d === 'clap' || d === 'snare' || d === 'rim' ? 0.18 : 0, ...send });
+      const gain = m(v) * { kick: 0.4, snare: 0.36, clap: 0.36, hat: 0.24, open: 0.2, shaker: 0.22, rim: 0.28, conga: 0.34, anvil: 0.2, tick: 0.2, bell: 0.2 }[d] * (0.9 + Math.random() * 0.2);
+      this.voice('d:' + d, { at: t, gain, out: d === 'kick' ? this.duck : B, pan: { hat: 0.25, shaker: -0.3, conga: 0.35, open: 0.2, anvil: 0.3, tick: -0.3, bell: 0.25 }[d] || 0, send: d === 'clap' || d === 'snare' || d === 'rim' ? 0.18 : 0, ...send });
     }
     if (I >= 2 && full && i % 2 === 0) this.voice('d:hat', { at: t, gain: 0.1, out: B, pan: -0.25 });
     if (b === 7 && i >= 12 && full) this.voice('d:snare', { at: t, gain: 0.12 + (i - 12) * 0.05, out: B });
     // bass
-    const root = 28 + ((ch.root - 4 + 12) % 12), pats = { house: '9..6..6.9..6..5.', disco: '9.5.9.5.9.5.9.57', soft: '9.......6..5....', hand: '9.....6.7...6...', tropic: '9..7..7.9..7..5.', synth: '9.7.7.7.9.7.7.77' }, bp = +pats[band.kit][i];
-    if (bp && !intro) { const oct = (band.kit === 'disco' && i % 4 === 2) || (band.kit === 'synth' && i % 8 === 6) ? 12 : i === 14 ? 7 : 0; this.note(band.bass, root + oct, { at: t, gain: m(bp) * 0.8, out: this.duck }); }
+    const root = 28 + ((ch.root - 4 + 12) % 12), pats = { house: '9..6..6.9..6..5.', disco: '9.5.9.5.9.5.9.57', soft: '9.......6..5....', hand: '9.....6.7...6...', tropic: '9..7..7.9..7..5.', synth: '9.7.7.7.9.7.7.77', forge: '9..9..7.9..7..5.', clock: '8...6...8...6...', sleigh: '9...6...9...6...', party: '9.6.9.6.9.6.9.68' }, bp = +pats[band.kit][i];
+    if (bp && !intro) { const oct = ((band.kit === 'disco' || band.kit === 'party') && i % 4 === 2) || (band.kit === 'synth' && i % 8 === 6) ? 12 : i === 14 ? 7 : 0; this.note(band.bass, root + oct, { at: t, gain: m(bp) * 0.8, out: this.duck }); }
     // pad
     if (i === 0) for (const n of ch.notes) { const p = 55 + ((n - 7 + 24) % 12); this.note(band.pad, p + (band.pad === 'flute' ? 12 : 0), { at: t, gain: 0.8, out: B, send: 0.35, ...send, pan: (n - ch.root - 4) * 0.08 }); }
     // arpeggio: pattern changes per section so it stays fresh

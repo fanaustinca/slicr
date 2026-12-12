@@ -19,6 +19,11 @@ export function makeDev(S) {
     labels = SKINS.map((s, i) => { const node = el(`<div class="devtag"></div>`); node.textContent = s.name; document.body.append(node); return { n: node, g, z: i % n, x: two && i >= n ? n - 0.2 : -0.8, side: two && i >= n ? 0 : -100 }; });
     return 'Drag empty space to look around. Start any other game to leave.';
   });
+  add('blocks', '', 'Show every special block side by side', () => {
+    endGallery(); const kinds = [['ice', 'Ice', 2], ['ice', 'Cracked ice', 1], ['bomb', 'Bomb'], ['bubble', 'Bubble'], ['star', 'Star'], ['block', 'Gem'], ['vine', 'Vine'], ['hole', 'Black hole', 3], ['magma', 'Magma'], ['gear', 'Gear'], ['gift', 'Present'], ['rocket', 'Rocket']], g = S.startClassic('expert', false, { pool: 'easy' }); g.grid.fill(null); S.run.dev = true;
+    kinds.forEach(([k, , hp = 1], i) => { for (let j = 0; j < 2; j++) g.put((i > 5 ? 3 : 1) + j, 0, i % 6, { k, hp, gem: i === 5, c: i + j * 3 }); }); S.view.setGame(g, { intro: true, active: 0 }); S.refresh();
+    labels = kinds.map(([, t], i) => { const node = el('<div class="devtag"></div>'); node.textContent = t; document.body.append(node); return { n: node, g, z: i % 6, x: i > 5 ? 5.8 : -0.8, side: i > 5 ? 0 : -100 }; });
+  });
   add('style', "'neon'", 'Use a block style now, even if it is locked', (v) => { const s = skinOf(v); if (!s) return `Try one of: ${SKINS.map((x) => x.name).join(', ')}`; S.view.skin = s.id; return `${s.name} on. It shows in Classic, Gem rush and Daily.`; });
   add('tour', 'seconds = 3', 'Cycle through every style while you play (again to stop)', (sec = 3) => { if (tour) { clearInterval(tour); tour = 0; return 'Stopped.'; } let i = 0; const go = () => { const s = SKINS[i++ % SKINS.length]; S.view.skin = s.id; S.hint(s.name); }; if (S.screen !== 'play') S.startClassic('medium'); go(); tour = setInterval(go, Math.max(0.5, +sec) * 1000); return 'Running. Use dev.tour() again to stop.'; });
   add('unlock', '', 'Open every style and level (progress is untouched)', () => { save.dev = true; persist(); S.title(); return 'Everything is open. dev.lock() puts it back.'; });
@@ -42,7 +47,7 @@ export function makeDev(S) {
     if (box) { box.remove(); box = null; return; }
     box = el('<form class="devbox"><pre></pre><div class="devrow"></div><input aria-label="Developer command" placeholder="Type a command, for example: style neon" autocomplete="off" spellcheck="false"></form>');
     const out = $('pre', box), inp = $('input', box), say = (t) => { out.textContent = t; }; say('Type help for the full list. Press ` to close.');
-    for (const c of ['help', 'gallery', 'tour', 'unlock', 'lock']) { const b = el(`<button type="button">${c}</button>`); b.onclick = () => say(run(c)); $('.devrow', box).append(b); }
+    for (const c of ['help', 'gallery', 'blocks', 'tour', 'unlock', 'lock']) { const b = el(`<button type="button">${c}</button>`); b.onclick = () => say(run(c)); $('.devrow', box).append(b); }
     box.onsubmit = (e) => { e.preventDefault(); if (!inp.value.trim()) return; past.push(inp.value); at = past.length; say(run(inp.value)); inp.value = ''; };
     inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === '`' || e.key === 'Escape') { e.preventDefault(); toggle(); } else if (e.key === 'ArrowUp' && at > 0) { inp.value = past[--at]; e.preventDefault(); } else if (e.key === 'ArrowDown') { inp.value = past[++at] || ''; at = Math.min(at, past.length); } };
     box.onpointerdown = (e) => e.stopPropagation(); document.body.append(box); inp.focus();
