@@ -162,7 +162,7 @@ export class BoardView {
     this.snd((a) => a.gem(i));
   }
   runClear(s) {
-    const { fx, stage } = this, M = this.motion, g = this.game, W = this.worlds.id, pre = 0.27, big = Math.min(3, s.full.length + s.bombs.length * 0.5 + (s.combo - 1) * 0.25);
+    const { fx, stage } = this, M = this.motion * (this.silent ? 0.25 : 1), g = this.game, W = this.worlds.id, pre = 0.27, big = Math.min(3, s.full.length + s.bombs.length * 0.5 + (s.combo - 1) * 0.25);
     const mainY = s.full[0], acc = new THREE.Color(this.theme.accent), ang = Math.random() < 0.5 ? 0 : Math.PI / 2, dir = Math.random() < 0.5 ? 0 : Math.PI;
     // 1. the blade: a line of light crosses the layer and every block it passes lights up
     this.snd((a) => a.sfx('riser', { gain: 0.5 })); this.clearing = 1;
@@ -189,7 +189,7 @@ export class BoardView {
       if (W === 'ocean') for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28, p = stage.project(Math.cos(a) * g.n * 0.6, Y, Math.sin(a) * g.n * 0.6); stage.water.drop(p.x / stage.w, 1 - p.y / stage.h, 0.07, 0.9); }
       this.snd((a) => { a.clear(g.n, s.full.length); a.combo(s.combo); });
       this.hold = 0.055; // hit-stop
-      this.popup(`+${s.pts.toLocaleString('en')}`, this.c, mainY, this.c, 'points'); this.hud.cleared?.(s); this.hud.refresh?.();
+      this.popup(`+${s.pts.toLocaleString('en')}`, this.c, mainY, this.c, 'points'); if (!this.silent) this.hud.cleared?.(s); this.hud.refresh?.();
     });
     return pre + 0.2;
   }

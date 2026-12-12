@@ -22,6 +22,10 @@ async function mouseMove() {
 }
 
 await test('title screen loads without errors', async () => { assert(await page.$('.logo')); await shot(page, 'title.png'); assert(!errors.length, errors.join('\n')); });
+await test('the title demo plays silently: no banners or popups over the logo', async () => {
+  const n = await page.evaluate(() => { const { view, run } = SLICR; if (run || !view.silent) throw new Error('not on the title'); window.__pops = 0; new MutationObserver((m) => m.forEach((x) => { window.__pops += x.addedNodes.length; })).observe(document.querySelector('#pops'), { childList: true }); const g = view.game; let c = g.clears; for (let i = 0; i < 60 && g.clears === c && !g.over; i++) { const m = SLICR.bestMove(g); if (!m) break; for (let r = 0; r < m.r; r++) g.rotate(m.slot); view.play(g.place(m.slot, m.x, m.y, m.z).filter((s) => s.t !== 'deal' && s.t !== 'level' && s.t !== 'surge')); } return g.clears - c; });
+  assert(n > 0, 'the demo never sliced a layer'); await until(() => SLICR.view.idle && !SLICR.view.fx.later.length); assert(await page.evaluate(() => window.__pops === 0), 'demo showed floating text');
+});
 await test('classic: dragging with the mouse places pieces and clears layers', async () => {
   await clickText('Classic'); await page.waitForSelector('.mode'); await shot(page, 'classic-menu.png'); await page.click('.mode'); await until(() => SLICR.screen === 'play');
   let cleared = false; for (let i = 0; i < 14; i++) { if (!await mouseMove()) break; await synced(); if (await page.evaluate(() => SLICR.run.g.clears > 0)) { cleared = true; if (i > 7) break; } }
