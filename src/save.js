@@ -1,5 +1,5 @@
 const KEY = 'slicr.v1';
-const blank = () => ({ boards: {}, levels: {}, seen: {}, ach: {}, stats: { layers: 0, gems: 0, games: 0, bestCombo: 0, perfect: 0, bombs: 0, holes: 0, vines: 0, bubbles: 0, ice: 0, multi: 0, surges: 0, dares: 0, pieces: 0 }, skin: 0, daily: { last: '', streak: 0 }, set: { music: 0.7, sfx: 0.9, motion: true, auto: true }, world: 0 });
+const blank = () => ({ boards: {}, levels: {}, seen: {}, ach: {}, stats: { layers: 0, gems: 0, games: 0, bestCombo: 0, perfect: 0, bombs: 0, holes: 0, vines: 0, bubbles: 0, ice: 0, multi: 0, surges: 0, dares: 0, pieces: 0 }, skin: 0, daily: { last: '', streak: 0 }, set: { music: 0.7, sfx: 0.9, motion: true, auto: true }, world: 0, dev: false });
 export const save = blank();
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) for (const k in save) if (s[k] !== undefined) save[k] = save[k] && typeof save[k] === 'object' ? { ...save[k], ...s[k] } : s[k]; } catch { /* private mode: play on without saving */ }
 export function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* ignore */ } }
@@ -11,8 +11,9 @@ export function addScore(board, score, extra = {}) {
 }
 export const best = (b) => save.boards[b]?.[0]?.score || 0;
 export const worldStars = (w) => { let n = 0; for (let i = 1; i <= 20; i++) n += save.levels[w * 20 + i]?.stars || 0; return n; };
-export const levelOpen = (id) => (id - 1) % 20 === 0 || !!save.levels[id - 1]?.stars;
+export const levelOpen = (id) => save.dev || (id - 1) % 20 === 0 || !!save.levels[id - 1]?.stars;
 
+export const skinOpen = (s) => save.dev || s.ok(save);
 export const SKINS = [
   { id: 0, name: 'Glass', how: 'Always yours', ok: () => true }, { id: 1, name: 'Jelly', how: 'Slice 10 layers', ok: (s) => s.stats.layers >= 10 },
   { id: 5, name: 'Neon', how: 'Reach a 5× combo', ok: (s) => s.stats.bestCombo >= 5 }, { id: 4, name: 'Amber', how: '12 stars in Mosswood', ok: () => worldStars(0) >= 12 },

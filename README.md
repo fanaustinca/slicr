@@ -19,6 +19,9 @@ A 3D glass block puzzle for the browser. Fill a flat layer of the cube and a bla
 | Spin the cube | drag empty space | `Q` `E` |
 | Power-ups | buttons on the left | `Z` `X` `C` |
 
+## Developer commands
+Press `` ` `` in the game for a command box, or type `dev.help()` in the browser console. Handy ones: `dev.gallery()` shows every block style side by side, `dev.style('neon')` puts one on, `dev.tour()` cycles through them, `dev.unlock()` opens everything and `dev.lock()` undoes it. Games you cheat in are not scored.
+
 ## Development
 ```
 npm install
