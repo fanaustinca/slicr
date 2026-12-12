@@ -1,0 +1,85 @@
+// Offline synthesis: every instrument and effect is computed once into a Float32Array. No audio files anywhere.
+export const SR = 44100;
+const TAU = Math.PI * 2;
+const buf = (sec) => new Float32Array(Math.ceil(sec * SR));
+let seed = 1; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 1073741823.5 - 1; };
+const fill = (sec, fn) => { const b = buf(sec), n = b.length; for (let i = 0; i < n; i++) b[i] = fn(i / SR, i); const f = Math.min(n, 400); for (let i = 0; i < f; i++) b[n - 1 - i] *= i / f; return b; };
+const norm = (b, peak = 0.9) => { let m = 0; for (const v of b) m = Math.max(m, Math.abs(v)); if (m) for (let i = 0; i < b.length; i++) b[i] *= peak / m; return b; };
+const ex = (t, d) => Math.exp(-t / d);
+const att = (t, a) => Math.min(1, t / a);
+/** Sweepable state-variable filter. mode: 'lp' | 'bp' | 'hp' */
+function filt(b, cut, q = 0.8, mode = 'lp') {
+  let lo = 0, bp = 0; const o = new Float32Array(b.length);
+  for (let i = 0; i < b.length; i++) { const f = 2 * Math.sin(Math.PI * Math.min(0.22, (typeof cut === 'function' ? cut(i / SR) : cut) / SR)); for (let k = 0; k < 2; k++) { const hp = b[i] - lo - bp / q; bp += f * hp * 0.5; lo += f * bp * 0.5; if (k) o[i] = mode === 'lp' ? lo : mode === 'bp' ? bp : hp; } }
+  return o;
+}
+const noise = (sec, env) => fill(sec, (t) => rnd() * env(t));
+const mix = (...l) => { const o = new Float32Array(Math.max(...l.map(([b, , d = 0]) => b.length + Math.round(d * SR)))); for (const [b, g, d = 0] of l) { const s = Math.round(d * SR); for (let i = 0; i < b.length; i++) o[i + s] += b[i] * g; } return o; };
+const sat = (b, k) => { for (let i = 0; i < b.length; i++) b[i] = Math.tanh(b[i] * k); return b; };
+
+export const INSTR = {
+  kalimba: (f) => fill(1.6, (t) => att(t, 0.002) * (Math.sin(TAU * f * t) * ex(t, 0.45) + 0.28 * Math.sin(TAU * f * 2.01 * t) * ex(t, 0.2) + 0.22 * Math.sin(TAU * f * 5.43 * t) * ex(t, 0.05) + 0.12 * rnd() * ex(t, 0.006))),
+  marimba: (f) => fill(0.9, (t) => att(t, 0.002) * (Math.sin(TAU * f * t) * ex(t, 0.22) + 0.3 * Math.sin(TAU * f * 3.93 * t) * ex(t, 0.06) + 0.1 * Math.sin(TAU * f * 9.2 * t) * ex(t, 0.02))),
+  epiano: (f) => fill(1.7, (t) => att(t, 0.003) * ex(t, 0.6) * (Math.sin(TAU * f * t + 1.1 * ex(t, 0.35) * Math.sin(TAU * f * t)) + 0.2 * ex(t, 0.08) * Math.sin(TAU * f * 14 * t * (f < 600 ? 1 : 0.5)) + 0.3 * Math.sin(TAU * f * 1.004 * t))),
+  steel: (f) => fill(1.3, (t) => att(t, 0.004) * (Math.sin(TAU * f * t) * ex(t, 0.38) + 0.55 * Math.sin(TAU * f * 2.003 * t + 0.3) * ex(t, 0.28) * (1 + 0.25 * Math.sin(TAU * 6 * t)) + 0.24 * Math.sin(TAU * f * 3.01 * t) * ex(t, 0.14) + 0.12 * Math.sin(TAU * f * 4.17 * t) * ex(t, 0.07))),
+  pluck: (f) => fill(0.9, (t) => { let s = 0; const H = Math.min(14, Math.floor(9000 / f)); for (let h = 1; h <= H; h++) s += (Math.sin(TAU * f * h * t) + 0.7 * Math.sin(TAU * f * h * 1.005 * t + h)) / h * ex(t, 0.5 / (1 + h * 0.75)); return s * att(t, 0.002); }),
+  lead: (f) => fill(1.5, (t) => { let s = 0; const vib = 0.0035 * Math.sin(TAU * 5.2 * t) * att(t, 0.3) / 5.2 * 5; const H = Math.min(12, Math.floor(8000 / f)); for (let h = 1; h <= H; h++) { const a = 1 / h * Math.exp(-h * 0.13); s += a * (Math.sin(TAU * f * h * (t + vib * 0.06)) + Math.sin(TAU * f * h * 1.006 * t + h * 2) + 0.6 * Math.sin(TAU * f * h * 0.995 * t + h)); } return s * att(t, 0.008) * (0.35 + 0.65 * ex(t, 0.3)) * (t > 1.1 ? (1.5 - t) / 0.4 : 1); }),
+  flute: (f) => filt(fill(2.6, (t) => { const v = Math.sin(TAU * 4.8 * t) * 0.02 * att(t, 0.6); return att(t, 0.14) * (t > 1.9 ? (2.6 - t) / 0.7 : 1) * (Math.sin(TAU * f * t + v * 4) + 0.22 * Math.sin(TAU * f * 2 * t) + 0.06 * Math.sin(TAU * f * 3 * t) + 0.035 * rnd()); }), 5200),
+  pad: (f) => filt(fill(3.4, (t) => { let s = 0; for (const [d, p] of [[1, 0], [1.004, 1], [0.996, 2], [2.002, 3]]) for (let h = 1; h < 6; h++) s += Math.sin(TAU * f * d * h * t + p * h) / (h * h) * (d > 2 ? 0.35 : 1); return s * att(t, 0.5) * (t > 2.3 ? Math.max(0, (3.4 - t) / 1.1) : 1); }), 2400),
+  punch: (f) => filt(fill(0.5, (t) => { let s = 0; for (let h = 1; h < 12; h++) s += Math.sin(TAU * f * h * t) / h; return (s * 0.7 + Math.sin(TAU * f * t)) * att(t, 0.003) * ex(t, 0.2); }), (t) => 240 + 1500 * ex(t, 0.07), 1.3),
+  round: (f) => fill(0.8, (t) => att(t, 0.006) * ex(t, 0.3) * (Math.sin(TAU * f * t) + 0.35 * Math.sin(TAU * f * 2 * t) * ex(t, 0.12) + 0.12 * Math.sin(TAU * f * 3 * t) * ex(t, 0.06))),
+  drive: (f) => filt(fill(0.4, (t) => { let s = 0; for (let h = 1; h < 16; h++) s += (Math.sin(TAU * f * h * t) + Math.sin(TAU * f * 1.007 * h * t)) / h; return s * att(t, 0.003) * ex(t, 0.16); }), (t) => 300 + 2200 * ex(t, 0.05), 1.6),
+  chime: (f) => fill(2.0, (t) => att(t, 0.002) * (Math.sin(TAU * f * t + 0.9 * ex(t, 0.2) * Math.sin(TAU * f * 3.5 * t)) * ex(t, 0.5) + 0.4 * Math.sin(TAU * f * 2 * t) * ex(t, 0.35) + 0.18 * Math.sin(TAU * f * 5.04 * t) * ex(t, 0.12))),
+};
+
+export const DRUMS = {
+  kick: () => norm(sat(fill(0.34, (t) => { const ph = 48 * t + (120 * (1 - Math.exp(-t / 0.028))) * 0.028; return Math.sin(TAU * ph) * ex(t, 0.13) * 1.5 + rnd() * 0.25 * ex(t, 0.003); }), 1.3)),
+  snare: () => norm(mix([filt(noise(0.24, (t) => ex(t, 0.07)), 2600, 0.7, 'bp'), 1.4], [fill(0.16, (t) => Math.sin(TAU * (190 * t + 2 * (1 - ex(t, 0.02)))) * ex(t, 0.05)), 0.7])),
+  clap: () => norm(filt(fill(0.26, (t) => rnd() * (ex(t % 0.011, 0.004) * (t < 0.033 ? 1 : 0) + (t >= 0.033 ? ex(t - 0.033, 0.06) : 0))), 1700, 1.1, 'bp')),
+  hat: () => norm(filt(noise(0.07, (t) => ex(t, 0.014)), 8200, 0.9, 'hp')),
+  open: () => norm(filt(noise(0.3, (t) => ex(t, 0.075)), 7600, 0.9, 'hp')),
+  shaker: () => norm(filt(noise(0.1, (t) => att(t, 0.02) * ex(t, 0.026)), 6200, 1, 'bp')),
+  rim: () => norm(fill(0.06, (t) => (Math.sin(TAU * 1720 * t) + 0.6 * Math.sin(TAU * 1130 * t)) * ex(t, 0.011))),
+  conga: () => norm(fill(0.24, (t) => Math.sin(TAU * (215 * t + 1.1 * (1 - ex(t, 0.02)))) * ex(t, 0.07) + rnd() * 0.15 * ex(t, 0.006))),
+};
+
+const pings = (sec, n, lo, hi, spread, dec) => { const o = buf(sec); for (let k = 0; k < n; k++) { const f = lo * (hi / lo) ** Math.abs(rnd()), s = Math.floor(Math.abs(rnd()) ** 1.6 * spread * SR), a = 0.3 + Math.abs(rnd()) * 0.7, d = dec * (0.4 + Math.abs(rnd())); for (let i = s; i < o.length; i++) { const t = (i - s) / SR; if (t > d * 6) break; o[i] += a * Math.sin(TAU * f * t) * ex(t, d) * att(t, 0.0008); } } return o; };
+const blip = (f0, f1, dur, d, curve = 1) => fill(dur, (t, i) => { const k = t / dur; return Math.sin(TAU * (f0 * t + (f1 - f0) * t * k ** curve / (curve + 1))) * att(t, 0.003) * ex(t, d); });
+
+export const SFX = {
+  // placement bodies: one tactile "click + thock" per world
+  snapGlass: () => norm(mix([fill(0.2, (t) => Math.sin(TAU * (150 * t + 1.4 * (1 - ex(t, 0.012)))) * ex(t, 0.045)), 1.1], [pings(0.2, 5, 2400, 5200, 0.006, 0.02), 0.28], [filt(noise(0.03, (t) => ex(t, 0.004)), 3800, 1, 'bp'), 0.9])),
+  snapWood: () => norm(mix([fill(0.18, (t) => Math.sin(TAU * (330 * t + 0.8 * (1 - ex(t, 0.008)))) * ex(t, 0.035) + 0.5 * Math.sin(TAU * 872 * t) * ex(t, 0.016)), 1], [filt(noise(0.04, (t) => ex(t, 0.005)), 1900, 1, 'bp'), 0.9])),
+  snapWater: () => norm(mix([blip(260, 920, 0.15, 0.06, 1.6), 0.9], [blip(420, 1300, 0.09, 0.035, 1.4), 0.4, 0.055], [filt(noise(0.12, (t) => att(t, 0.004) * ex(t, 0.025)), 1500, 0.9, 'bp'), 0.6], [fill(0.14, (t) => Math.sin(TAU * 110 * t) * ex(t, 0.04)), 0.6])),
+  snapSynth: () => norm(mix([blip(900, 180, 0.12, 0.04, 0.4), 0.7], [fill(0.16, (t) => Math.sin(TAU * (95 * t + 1.3 * (1 - ex(t, 0.014)))) * ex(t, 0.05)), 1], [filt(noise(0.03, (t) => ex(t, 0.004)), 5200, 1, 'bp'), 0.7])),
+  pick: () => norm(mix([blip(420, 760, 0.07, 0.03), 1], [filt(noise(0.03, (t) => ex(t, 0.006)), 4200, 1, 'bp'), 0.4]), 0.7),
+  hover: () => norm(fill(0.035, (t) => (Math.sin(TAU * 1450 * t) + 0.5 * Math.sin(TAU * 2900 * t)) * ex(t, 0.006)), 0.6),
+  turn: () => norm(mix([filt(noise(0.14, (t) => Math.sin(Math.PI * Math.min(1, t / 0.12)) ** 2), (t) => 900 + t * 22000, 1.4, 'bp'), 1], [fill(0.05, (t) => Math.sin(TAU * 1200 * t) * ex(t, 0.008)), 0.35, 0.08])),
+  layer: () => norm(mix([fill(0.1, (t) => Math.sin(TAU * 520 * t) * ex(t, 0.02) + 0.4 * Math.sin(TAU * 1560 * t) * ex(t, 0.01)), 1], [filt(noise(0.02, (t) => ex(t, 0.003)), 5000, 1, 'bp'), 0.5])),
+  deny: () => norm(filt(fill(0.22, (t) => Math.sign(Math.sin(TAU * (t < 0.09 ? 165 : 124) * t)) * ex(t % 0.09, 0.07) * (t < 0.2 ? 1 : 0)), 900)),
+  riser: () => norm(filt(noise(0.34, (t) => (t / 0.3) ** 2.2 * (t > 0.3 ? Math.max(0, (0.34 - t) / 0.04) : 1)), (t) => 500 + 9000 * (t / 0.34) ** 2, 2.2, 'bp')),
+  slice: () => norm(mix([filt(noise(0.3, (t) => att(t, 0.02) * ex(t, 0.07)), (t) => 9000 * ex(t, 0.12) + 1500, 2.4, 'bp'), 1], [fill(0.5, (t) => (Math.sin(TAU * 3120 * t) + 0.6 * Math.sin(TAU * 4710 * t) + 0.4 * Math.sin(TAU * 6240 * t)) * ex(t, 0.11) * att(t, 0.004)), 0.28])),
+  boom: () => norm(sat(mix([fill(1.5, (t) => Math.sin(TAU * (34 * t + 5.2 * (1 - ex(t, 0.075)))) * ex(t, 0.42) * att(t, 0.002)), 1.5], [filt(noise(0.7, (t) => ex(t, 0.12)), (t) => 120 + 1500 * ex(t, 0.06)), 1.2], [fill(0.05, (t) => rnd() * ex(t, 0.005)), 0.5]), 1.6), 0.97),
+  shatter: () => norm(mix([pings(1.2, 70, 1900, 9500, 0.38, 0.05), 0.5], [filt(noise(0.5, (t) => ex(t, 0.07)), 5200, 0.8, 'hp'), 0.7], [pings(1.2, 14, 900, 2600, 0.1, 0.07), 0.4])),
+  woodcrash: () => norm(mix([pings(0.9, 34, 300, 1700, 0.28, 0.03), 0.8], [filt(noise(0.7, (t) => ex(t, 0.13)), 2600, 0.8, 'bp'), 0.8], [pings(0.9, 12, 2400, 5200, 0.3, 0.03), 0.22])),
+  splash: () => { const b = mix([filt(noise(1.3, (t) => att(t, 0.01) * (ex(t, 0.16) + 0.25 * ex(t, 0.5))), (t) => 800 + 4200 * ex(t, 0.2), 0.8, 'bp'), 1.2]); for (let k = 0; k < 16; k++) { const s = 0.08 + Math.abs(rnd()) * 0.75, p = blip(350 + Math.abs(rnd()) * 900, 900 + Math.abs(rnd()) * 1500, 0.1, 0.035, 1.5), g = 0.28 * (1.1 - s); for (let i = 0, o = Math.floor(s * SR); i < p.length && o + i < b.length; i++) b[o + i] += p[i] * g; } return norm(b); },
+  zap: () => norm(mix([filt(fill(0.9, (t) => { const f = 1400 * ex(t, 0.14) + 60; return (((t * f * 1.3) % 1) * 2 - 1) * ex(t, 0.24); }), (t) => 5200 * ex(t, 0.2) + 300, 1.6), 0.9], [pings(0.9, 30, 2400, 8000, 0.35, 0.05), 0.3], [noise(0.5, (t) => ex(t, 0.08)), 0.3])),
+  thud: () => norm(mix([fill(0.26, (t) => Math.sin(TAU * (62 * t + 1.1 * (1 - ex(t, 0.02)))) * ex(t, 0.08)), 1], [filt(noise(0.06, (t) => ex(t, 0.01)), 700), 0.8])),
+  crack: () => norm(mix([pings(0.5, 22, 1500, 6500, 0.12, 0.018), 0.7], [filt(noise(0.25, (t) => (Math.abs(rnd()) > 0.92 ? 1 : 0.15) * ex(t, 0.06)), 3000, 1, 'bp'), 1.2])),
+  blast: () => norm(sat(mix([fill(1.1, (t) => Math.sin(TAU * (42 * t + 4 * (1 - ex(t, 0.05)))) * ex(t, 0.3)), 1.4], [filt(noise(1.1, (t) => ex(t, 0.2)), (t) => 200 + 3500 * ex(t, 0.1)), 1.6]), 2), 0.97),
+  vine: () => norm(filt(fill(0.5, (t) => rnd() * (0.3 + Math.abs(Math.sin(TAU * 17 * t)) ** 6) * Math.sin(Math.PI * t / 0.5)), (t) => 700 + 900 * t, 2.5, 'bp')),
+  snip: () => norm(mix([filt(noise(0.05, (t) => ex(t, 0.007)), 6000, 1.4, 'bp'), 1], [filt(noise(0.2, (t) => ex(t, 0.05)), 2600, 0.8, 'bp'), 0.6, 0.02])),
+  float: () => norm(mix([blip(240, 720, 0.3, 0.14, 1.2), 0.7], [blip(330, 1050, 0.26, 0.1, 1.2), 0.5, 0.09], [blip(460, 1500, 0.22, 0.08, 1.2), 0.35, 0.17])),
+  suck: () => norm(mix([filt(noise(0.6, (t) => (t / 0.5) ** 2 * (t > 0.5 ? Math.max(0, (0.6 - t) / 0.1) : 1)), (t) => 3000 * (1 - t / 0.62) + 120, 2.4, 'bp'), 1.2], [fill(0.62, (t) => Math.sin(TAU * (420 * t - 310 * t * t)) * (t / 0.6) * (t > 0.56 ? 0 : 1)), 0.5], [fill(0.2, (t) => Math.sin(TAU * 46 * t) * ex(t, 0.06)), 1, 0.55])),
+  nova: () => norm(mix([filt(noise(1.5, (t) => att(t, 0.02) * ex(t, 0.35)), (t) => 6500 * ex(t, 0.4) + 200, 1.2, 'bp'), 0.8], [fill(1.4, (t) => Math.sin(TAU * (48 * t + 5 * (1 - ex(t, 0.09)))) * ex(t, 0.36)), 1.3], [pings(1.4, 40, 1800, 9000, 0.6, 0.07), 0.3])),
+  drip: () => norm(mix([blip(700, 1500, 0.08, 0.03, 1.5), 1], [fill(0.1, (t) => Math.sin(TAU * 190 * t) * ex(t, 0.03)), 0.6, 0.02])),
+  click: () => norm(mix([fill(0.06, (t) => Math.sin(TAU * 880 * t) * ex(t, 0.012)), 1], [filt(noise(0.02, (t) => ex(t, 0.003)), 4000, 1, 'bp'), 0.6]), 0.7),
+  whoosh: () => norm(filt(noise(0.5, (t) => Math.sin(Math.PI * t / 0.5) ** 2), (t) => 400 + 3200 * Math.sin(Math.PI * t / 0.5), 1.1, 'bp')),
+  surge: () => norm(mix([filt(fill(1.1, (t) => { const f = 110 * 2 ** (t * 2.2); return (((t * f) % 1) + ((t * f * 1.01) % 1) - 1) * att(t, 0.05) * (t > 0.9 ? (1.1 - t) / 0.2 : 1); }), (t) => 400 + 7000 * (t / 1.1) ** 2, 1.8), 0.9], [filt(noise(1.1, (t) => (t / 1.1) ** 2 * (t > 1 ? (1.1 - t) / 0.1 : 1)), 6000, 1, 'hp'), 0.35])),
+};
+export function impulse() { // stereo room tail
+  const n = Math.floor(1.9 * SR), ch = [new Float32Array(n), new Float32Array(n)];
+  for (const c of ch) { let lp = 0; for (let i = 0; i < n; i++) { const t = i / SR; lp += (rnd() - lp) * (0.75 * ex(t, 0.6) + 0.06); c[i] = lp * ex(t, 0.42) * att(t, 0.004); } }
+  return ch;
+}
+export { norm };

@@ -1,0 +1,152 @@
+// Renderer, camera rig, background pass, water simulation and the final composite.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+const FS = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`;
+
+/** Classic two-buffer wave equation. The result bends the whole picture in the ocean world. */
+class Water {
+  constructor(renderer) {
+    this.r = renderer;
+    const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
+    this.a = new THREE.WebGLRenderTarget(256, 160, o); this.b = this.a.clone();
+    this.drops = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0.05, 0)); this.queue = [];
+    this.mat = new THREE.ShaderMaterial({ vertexShader: FS, depthTest: false, uniforms: { t: { value: null }, px: { value: new THREE.Vector2(1 / 256, 1 / 160) }, asp: { value: 1 }, d: { value: this.drops } },
+      fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float asp; uniform vec4 d[8]; void main(){ vec2 c=texture2D(t,vUv).xy; float s=texture2D(t,vUv+vec2(px.x,0.)).x+texture2D(t,vUv-vec2(px.x,0.)).x+texture2D(t,vUv+vec2(0.,px.y)).x+texture2D(t,vUv-vec2(0.,px.y)).x; float h=(s*.5-c.y)*.982;
+        for(int i=0;i<8;i++){ vec2 q=(vUv-d[i].xy)*vec2(asp,1.); h+=d[i].w*exp(-dot(q,q)/(d[i].z*d[i].z)); } gl_FragColor=vec4(clamp(h,-3.,3.),c.x,0.,1.); }` });
+    this.scene = new THREE.Scene(); this.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat)); this.cam = new THREE.Camera(); this.acc = 0;
+  }
+  drop(x, y, r, f) { if (this.queue.length < 40) this.queue.push([x, y, r, f]); }
+  step(dt, asp) {
+    this.acc = Math.min(this.acc + dt, 0.05);
+    while (this.acc >= 1 / 60) {
+      this.acc -= 1 / 60;
+      for (const d of this.drops) { const q = this.queue.shift(); if (q) d.set(...q); else d.w = 0; }
+      this.mat.uniforms.t.value = this.a.texture; this.mat.uniforms.asp.value = asp;
+      this.r.setRenderTarget(this.b); this.r.render(this.scene, this.cam); [this.a, this.b] = [this.b, this.a];
+    }
+    this.r.setRenderTarget(null);
+  }
+}
+
+const FINAL = {
+  uniforms: {
+    tDiffuse: { value: null }, tWater: { value: null }, uWater: { value: 0 }, uTime: { value: 0 }, uAsp: { value: 1 }, uCA: { value: 0 }, uFlash: { value: new THREE.Vector4(1, 1, 1, 0) },
+    uShock: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uVig: { value: 0.4 }, uDesat: { value: 0 }, uSurge: { value: 0 }, uExp: { value: 1 },
+  },
+  vertexShader: FS,
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse,tWater; uniform float uWater,uTime,uAsp,uCA,uVig,uDesat,uSurge,uExp; uniform vec4 uFlash; uniform vec4 uShock[4];
+  vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+  float hh(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+  void main(){ vec2 uv=vUv; vec2 asp=vec2(uAsp,1.); float spec=0.; float ca=uCA;
+    if(uWater>.001){ vec2 e=vec2(1./256.,1./160.); float l=texture2D(tWater,uv-vec2(e.x,0.)).x,r=texture2D(tWater,uv+vec2(e.x,0.)).x,d=texture2D(tWater,uv-vec2(0.,e.y)).x,u=texture2D(tWater,uv+vec2(0.,e.y)).x; vec2 g=vec2(r-l,u-d);
+      uv+=g*.030*uWater; spec=clamp(dot(g,normalize(vec2(-.5,.8)))*1.4,-.15,.8)*uWater;
+      uv+=vec2(sin(vUv.y*9.+uTime*1.1)+.5*sin(vUv.y*21.-uTime*1.7),cos(vUv.x*8.+uTime*.9))*.0011*uWater; }
+    for(int i=0;i<4;i++){ vec4 s=uShock[i]; if(s.w<=0.) continue; vec2 q=(vUv-s.xy)*asp; float L=length(q); float k=(L-s.z)/.07; float f=exp(-k*k)*s.w; uv-=q/max(L,.001)/asp*f*.035; ca+=f*.006; }
+    vec2 cd=(uv-.5)*ca; vec3 c=vec3(texture2D(tDiffuse,uv+cd).r,texture2D(tDiffuse,uv).g,texture2D(tDiffuse,uv-cd).b);
+    c=spec>0.?c+spec*vec3(.35,.75,.8)*.45:c*(1.+spec*2.2);
+    vec2 v=(vUv-.5); float vg=dot(v,v)*2.; c*=1.-uVig*vg*1.15;
+    if(uSurge>.01){ float e=smoothstep(.42,1.,vg); float a=atan(v.y,v.x)+uTime*.8; vec3 rb=mix(vec3(1.,.62,.12),vec3(.15,.7,1.),.5+.5*sin(a*2.)); c+=rb*e*uSurge*.22; }
+    c=mix(c,uFlash.rgb,uFlash.a);
+    c=aces(c*uExp); float g=dot(c,vec3(.3,.59,.11)); c=mix(c,vec3(g)*vec3(.72,.8,.95),uDesat);
+    c=pow(c,vec3(1./2.2)); c+=(hh(vUv*917.+fract(uTime))-.5)*.011; gl_FragColor=vec4(c,1.); }`,
+};
+
+export class Stage {
+  constructor(canvas) {
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    r.toneMapping = THREE.NoToneMapping; r.autoClear = true;
+    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(30, 1, 0.5, 200);
+    this.shared = { uTime: { value: 0 }, uSurge: { value: 0 }, uCaustic: { value: 0 }, uEnvTop: { value: new THREE.Color() }, uEnvMid: { value: new THREE.Color() }, uEnvLow: { value: new THREE.Color() } };
+    this.water = new Water(r);
+    const rt = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.bgRT = [rt(), rt()]; this.bgMats = [null, null]; this.bgMix = 1;
+    this.bgScene = new THREE.Scene(); this.bgQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.bgQuad.frustumCulled = false; this.bgScene.add(this.bgQuad); this.ncam = new THREE.Camera();
+    this.bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { a: { value: null }, b: { value: null }, k: { value: 1 }, off: { value: new THREE.Vector2() } },
+      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,.9999,1.); }`,
+      fragmentShader: `varying vec2 vUv; uniform sampler2D a,b; uniform float k; void main(){ vec3 c=texture2D(b,vUv).rgb; if(k<1.){ float w=smoothstep(0.,.35,k*1.35-length(vUv-.5)); c=mix(texture2D(a,vUv).rgb,c,w)+vec3(.35,.6,.8)*w*(1.-w)*1.2; } gl_FragColor=vec4(c,1.); }` }));
+    this.bg.frustumCulled = false; this.bg.renderOrder = -100; this.scene.add(this.bg);
+
+    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(r, target);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42, 0.65, 0.82); this.composer.addPass(this.bloom);
+    this.final = new ShaderPass(FINAL); this.composer.addPass(this.final); this.fu = this.final.uniforms; this.final.renderToScreen = true;
+
+    this.key = new THREE.DirectionalLight('#ffffff', 2.4); this.key.position.set(4, 9, 5); this.fill = new THREE.HemisphereLight('#9fc6ff', '#22303a', 1.3); this.scene.add(this.key, this.fill);
+
+    this.yaw = 0.3; this.pitch = 0.86; this.vyaw = 0; this.tyaw = null; this.dist = 16; this.target = new THREE.Vector3(0, 2, 0);
+    this.shake = 0; this.kick = 0; this.shocks = []; this.flash = 0; this.flashCol = new THREE.Color(); this.ca = 0; this.desat = 0; this.desatT = 0; this.waterAmt = 0; this.time = 0; this.energy = 0; this.auto = 0;
+    this.quality = 1; this.maxPR = Math.min(window.devicePixelRatio || 1, 2); this.ft = 16; this.slow = 0; this.rect = null; this.box = { n: 4, h: 4 };
+    this.resize(); window.addEventListener('resize', () => this.resize());
+  }
+  resize() {
+    const w = this.w = innerWidth, h = this.h = innerHeight, pr = Math.max(0.55, this.maxPR * this.quality);
+    this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(pr); this.composer.setSize(w, h);
+    const bw = Math.round(w * pr * 0.6), bh = Math.round(h * pr * 0.6); for (const t of this.bgRT) t.setSize(bw, bh);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fu.uAsp.value = w / h; this.onresize?.();
+  }
+  /** Drops resolution when frames run long, and recovers carefully. */
+  adapt(ms) {
+    this.ft += (ms - this.ft) * 0.04;
+    this.slow = this.ft > 24 ? this.slow + 1 : Math.max(0, this.slow - 1);
+    if (this.slow > 90 && this.quality > 0.5 && !this.lockQuality) { this.quality *= 0.82; this.slow = 0; this.ft = 16; this.resize(); }
+  }
+  setBackground(mat, instant) {
+    if (this.bgMats[1] === mat) return;
+    this.bgMats[0] = this.bgMats[1]; this.bgMats[1] = mat; this.bgMix = instant || !this.bgMats[0] ? 1 : 0;
+  }
+  addShock(x, y, z, amp = 1, speed = 1.3) { const s = this.project(x, y, z); this.shocks.push({ x: s.x / this.w, y: 1 - s.y / this.h, r: 0, a: amp, speed }); if (this.shocks.length > 4) this.shocks.shift(); if (this.waterAmt > 0.01) this.water.drop(s.x / this.w, 1 - s.y / this.h, 0.06, amp * 1.1); }
+  flashTo(col, a) { this.flashCol.set(col); this.flash = Math.max(this.flash, a); }
+  project(x, y, z) { const v = this._v ||= new THREE.Vector3(); v.set(x, y, z).project(this.camera); return { x: (v.x * 0.5 + 0.5) * this.w, y: (-v.y * 0.5 + 0.5) * this.h }; }
+  /** World position under a screen pixel at a fixed distance in front of the camera, plus world units per pixel there. */
+  atScreen(px, py, depth, out = new THREE.Vector3()) {
+    out.set((px / this.w) * 2 - 1, -(py / this.h) * 2 + 1, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+    const f = this.camera.getWorldDirection(new THREE.Vector3()); out.multiplyScalar(depth / out.dot(f)).add(this.camera.position);
+    return { p: out, upp: (2 * depth * Math.tan((this.camera.fov * Math.PI) / 360)) / this.h };
+  }
+  ray(px, py) { const rc = this._rc ||= new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2((px / this.w) * 2 - 1, -(py / this.h) * 2 + 1), this.camera); return rc.ray; }
+
+  /** Distance at which the board (with its lifted layers) fills the free screen rectangle. */
+  fitDistance() {
+    const R = this.rect || { x: 0, y: 0, w: this.w, h: this.h }, { n, h, pad = 0 } = this.box, tan = Math.tan((this.camera.fov * Math.PI) / 360);
+    const e = n * 0.55 + pad, mid = h / 2, cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), ca = Math.cos(this.yaw), sa = Math.sin(this.yaw);
+    let d = 1;
+    for (const y of [-mid - 0.35, mid]) for (const [a, b] of [[e, e], [e, -e], [-e, e], [-e, -e]]) {
+      const x = a * ca - b * sa, z = a * sa + b * ca, vy = y * cp - z * sp, vz = y * sp + z * cp; // camera-space right, up and towards-camera
+      d = Math.max(d, vz + Math.abs(x) / (tan * (R.w / this.h)), vz + Math.abs(vy) / (tan * (R.h / this.h)));
+    }
+    return d;
+  }
+  updateCamera(dt) {
+    if (this.tyaw !== null) { const k = 1 - Math.exp(-dt * 11); this.yaw += (this.tyaw - this.yaw) * k; if (Math.abs(this.tyaw - this.yaw) < 0.001) this.tyaw = null; } else { this.yaw += this.vyaw * dt + this.auto * dt; this.vyaw *= Math.exp(-dt * 5); }
+    const want = this.fitDistance(); this.dist += (want - this.dist) * (1 - Math.exp(-dt * 5));
+    this.target.y += (this.box.h / 2 - this.target.y) * (1 - Math.exp(-dt * 5));
+    const c = this.camera, d = this.dist * (1 - this.kick * 0.05), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+    this.kick *= Math.exp(-dt * 7); this.shake *= Math.exp(-dt * 6.5);
+    const s = this.shake * this.shake * 0.5, t = this.time * 38;
+    const ox = (Math.sin(t) + Math.sin(t * 1.7 + 1)) * s, oy = (Math.sin(t * 1.3 + 2) + Math.sin(t * 2.1)) * s;
+    c.position.set(Math.sin(this.yaw) * cp * d, sp * d + this.target.y, Math.cos(this.yaw) * cp * d); c.lookAt(0, this.target.y, 0); c.translateX(ox); c.translateY(oy); c.rotateZ(Math.sin(t * 0.9) * s * 0.05);
+    const R = this.rect; if (R) { this.vo ||= { x: 0, y: 0 }; const k = this.vo.init ? 1 - Math.exp(-dt * 6) : 1; this.vo.init = true; this.vo.x += (this.w / 2 - (R.x + R.w / 2) - this.vo.x) * k; this.vo.y += (this.h / 2 - (R.y + R.h / 2) - this.vo.y) * k; c.setViewOffset(this.w, this.h, this.vo.x, this.vo.y, this.w, this.h); }
+    c.updateMatrixWorld(); c.updateProjectionMatrix();
+  }
+  render(dt) {
+    const t = this.time += dt, u = this.fu; this.shared.uTime.value = t;
+    for (const m of this.bgMats) if (m) { m.uniforms.uTime.value = t; m.uniforms.uAsp.value = this.w / this.h; m.uniforms.uYaw.value = this.yaw; m.uniforms.uPitch.value = this.pitch; m.uniforms.uEnergy.value = this.energy; }
+    if (this.bgMix < 1) this.bgMix = Math.min(1, this.bgMix + dt / 1.1);
+    for (const i of [0, 1]) if (this.bgMats[i] && (i || this.bgMix < 1)) { this.bgQuad.material = this.bgMats[i]; this.renderer.setRenderTarget(this.bgRT[i]); this.renderer.render(this.bgScene, this.ncam); }
+    this.renderer.setRenderTarget(null);
+    const bu = this.bg.material.uniforms; bu.a.value = this.bgRT[0].texture; bu.b.value = this.bgRT[1].texture; bu.k.value = this.bgMix;
+    if (this.waterAmt > 0.01) { this.water.step(dt, this.w / this.h); u.tWater.value = this.water.a.texture; }
+    u.uWater.value = this.waterAmt; u.uTime.value = t;
+    this.shocks = this.shocks.filter((s) => (s.r += dt * s.speed) < 1.5);
+    u.uShock.value.forEach((v, i) => { const s = this.shocks[i]; if (s) v.set(s.x, s.y, s.r, s.a * Math.max(0, 1 - s.r / 1.4)); else v.w = 0; });
+    this.ca *= Math.exp(-dt * 5); u.uCA.value = this.ca * 0.02; this.flash *= Math.exp(-dt * 9); u.uFlash.value.set(this.flashCol.r, this.flashCol.g, this.flashCol.b, Math.min(0.6, this.flash));
+    this.desat += (this.desatT - this.desat) * (1 - Math.exp(-dt * 2.5)); u.uDesat.value = this.desat; u.uSurge.value = this.shared.uSurge.value;
+    this.composer.render(dt);
+  }
+}
