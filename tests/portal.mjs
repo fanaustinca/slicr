@@ -48,7 +48,7 @@ if (site === 'crazygames') {
   await test('long endless games: after 7 minutes a level-up offers a breather, and the ad waits for the click', async () => {
     await page.evaluate(() => SLICR.startClassic('beginner')); await until(() => !SLICR.ad.on && SLICR.run?.kind === 'classic' && SLICR.view.idle); await calls();
     const quiet = () => page.evaluate(() => { SLICR.run.g.combo = 0; }); await quiet(); await levelUp(); await wait(1500); assert(!(await calls()).some((x) => x.startsWith('ad')), 'too early'); assert(!(await page.$('.sheet')), 'card too early');
-    await page.evaluate(() => { SLICR.ad.last = performance.now() - 421e3; }); await quiet(); await levelUp(); await until(() => document.querySelector('.sheet h2')?.textContent.includes('reached')); await wait(300);
+    await page.evaluate(() => { SLICR.ad.last = performance.now() - 421e3; }); await quiet(); await levelUp(); await until(() => document.querySelector('.sheet h2')?.textContent.includes('reached') && window.calls.length); await wait(300);
     let c = await calls(); assert(c.join() === 'stop', c.join()); await page.click('.sheet .btn.main'); await until(() => window.calls.at(-1) === 'start'); c = await calls(); assert(c.join() === 'ad:midgame,quiet:true,adEnd,start', c.join());
   });
   await test('no ad available (cooldown, unfilled): the game just goes on', async () => { await page.evaluate(() => { window.adMode = 'adCooldown'; SLICR.ad.last = -1e6; SLICR.ad.worth = true; SLICR.startLevel(3); }); await until(() => SLICR.run?.id === 3 && !SLICR.ad.on); });
