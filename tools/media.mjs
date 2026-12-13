@@ -63,8 +63,8 @@ const SCENES = [
   { world: 'ocean', shape: ['tee', 'ell', 'duo', 5], gap: [[1, 0, 2], [2, 0, 2], [3, 0, 2], [2, 0, 3]], cell: full(0, '(x,y,z)=>y===1&&x===0?{k:"bubble",c:z}:null'), after: 1.5 },
   { shape: ['tri', 'zed', 'bend', 2], gap: [[3, 0, 3], [3, 1, 3], [3, 2, 3]], start: [[0, 0, 0], [0, 0, 1], [0, 0, 2]], tip: true, cell: full(2), after: 1.75 },
   { world: 'ember', n: 5, h: 5, shape: ['ell', 'square', 'tri', 4], gap: [[1, 1, 3], [2, 1, 3], [3, 1, 3], [1, 1, 4]], active: 1, cell: full(1, '(x,y,z)=>y===0&&(x+z)%4===1?"":y===1&&((x===0&&z===0)||(x===4&&z===1)||(x===2&&z===2))?{k:"bomb",c:1}:y===2&&x===z?{k:"magma",c:0}:null'), after: 1.6 },
-  { world: 'space', shape: ['ess', 'duo', 'quad', 3], gap: [[1, 0, 2], [2, 0, 2], [0, 0, 3], [1, 0, 3]], cell: full(0, '(x,y,z)=>y===0&&(x+z)%3===0?{c:x+z,gem:true}:null'), after: 1.5 },
-  { world: 'newyear', n: 5, h: 5, shape: ['tri', 'ell', 'square', 0], gap: [[1, 0, 4], [2, 0, 4], [3, 0, 4]], cell: full(0, '(x,y,z)=>y===0&&((x===0&&z===1)||(x===4&&z===1)||(x===2&&z===2)||(x===1&&z===3))?{k:"rocket",c:1}:null'), after: 1.7 },
+  { world: 'glow', shape: ['ess', 'duo', 'quad', 3], gap: [[1, 0, 2], [2, 0, 2], [0, 0, 3], [1, 0, 3]], cell: full(0, '(x,y,z)=>y===0&&(x+z)%3===0?{c:x+z,gem:true}:y===0&&x===3&&z===1?{k:"spore",c:1}:null'), after: 1.5 },
+  { world: 'storm', n: 5, h: 5, shape: ['tri', 'ell', 'square', 0], gap: [[1, 0, 4], [2, 0, 4], [3, 0, 4]], cell: full(0, '(x,y,z)=>y===0&&((x===0&&z===1)||(x===4&&z===1)||(x===2&&z===2)||(x===1&&z===3))?{k:"storm",c:1}:null'), after: 1.7 },
   { shape: ['brick', 'tee', 'ell', 0], gap: [[0, 0, 1], [1, 0, 1], [2, 0, 1], [0, 0, 2], [1, 0, 2], [2, 0, 2]], cell: '(x,y,z)=>y===0?{c:(x*2+z*3)%6}:null', after: 2.0 },
 ];
 async function film(kind) {

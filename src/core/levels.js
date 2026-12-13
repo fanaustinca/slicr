@@ -1,4 +1,4 @@
-// The adventure levels, 20 per world: 100 in the five main worlds, plus two seasonal worlds that are numbered and counted apart. Boards are generated from a fixed seed per level, so every attempt starts from the same cube.
+// The adventure levels, 20 per world: 200 in the ten main worlds, plus two seasonal worlds that are numbered and counted apart. Boards are generated from a fixed seed per level, so every attempt starts from the same cube.
 import { COLORS } from './game.js';
 import { makeRng } from './rng.js';
 import TUNE from './tune.json' with { type: 'json' };
@@ -11,6 +11,11 @@ export const WORLDS = [
   { id: 'clock', name: 'Brasswork', sub: 'Every layer holding a gear block makes a quarter turn every 3 pieces. Plan where the gaps will be.' },
   { id: 'xmas', name: 'Winterlight', sub: 'A Christmas village full of presents. Slice a gift to open it: points, power-ups or Surge inside.', fest: 'Christmas' },
   { id: 'newyear', name: 'Midnight', sub: 'New Year on the rooftops. Slice a rocket and it launches, blasting its whole column clear.', fest: 'New Year' },
+  { id: 'dunes', name: 'Sunscar', sub: 'Hourglasses run out one grain per piece and crumble when empty. Slice them early for bonus points.' },
+  { id: 'storm', name: 'Thunderhead', sub: 'Slice a storm block and lightning fills up to 3 gaps in your fullest layer. Set up the next slice before you strike.' },
+  { id: 'glow', name: 'Glowdeep', sub: 'Every 4 pieces, spores grow a cap on a free square beside them. They always leave the last gap to you.' },
+  { id: 'volt', name: 'Voltline', sub: 'Flicker blocks switch off and on every 2 pieces. A full layer is sliced only while its lights are on.' },
+  { id: 'aurora', name: 'Northreach', sub: 'Every 3 pieces, frost hearts freeze a block beside them, and frozen blocks take two slices. Cut the hearts out first.' },
 ];
 
 // Seasonal worlds open every year from 1 December to 15 January.
@@ -182,12 +187,133 @@ const N = [
   L('Grand Finale', 6, 5, { bombs: 5, rockets: 6 }, { pool: 'deep', f: [0.7, 0.65, 0.6, 0.5], bomb: 5, rock: 6, extra: { bombRate: 0.18, rocketRate: 0.18 } }),
   L('Happy New Year', 6, 6, { rockets: 12, layers: 8, gems: 8 }, { pool: 'deep', f: [0.75, 0.7, 0.65, 0.6, 0.4], rock: 9, gem: 8, bomb: 3, boss: 1, extra: { rocketRate: 0.28, bombRate: 0.1 } }),
 ];
+// Sunscar: hourglasses must be sliced before their sand runs out
+const D = [
+  L('High Noon', 4, 4, { hours: 2 }, { f: [0.7, 0.5], hour: 2 }),
+  L('Dry Well', 4, 4, { layers: 3 }, { s: 'round', f: [0.6, 0.5], hour: 2 }),
+  L('Caravan', 5, 4, { hours: 4 }, { f: [0.65, 0.5], hour: 3, extra: { hourRate: 0.25 } }),
+  L('Scarab Gold', 5, 4, { gems: 6 }, { s: 'plus', f: [0.6, 0.6, 0.4], gem: 6, hour: 2 }),
+  L('Sundial', 5, 5, { layers: 5 }, { s: 'ring', f: [0.6, 0.6, 0.4], hour: 3, lim: 1 }),
+  L('Shifting Sands', 5, 4, { hours: 10 }, { s: 'shoe', f: [0.6, 0.5], hour: 4, extra: { hourRate: 0.3 } }),
+  L('Desert Frost', 5, 5, { ice: 8 }, { s: 'round', f: [0.7, 0.7, 0.4], ice: 8, hour: 2 }),
+  L('Powder Tomb', 5, 5, { bombs: 8, hours: 6, layers: 5 }, { f: [0.7, 0.65, 0.5], bomb: 4, hour: 3, extra: { hourRate: 0.15 } }),
+  L('Mirage', 4, 5, { combo: 5 }, { f: [0.8, 0.8, 0.7, 0.6], hour: 3 }),
+  L('The Sphinx', 6, 5, { hours: 8, layers: 6 }, { f: [0.7, 0.6, 0.5, 0.3], hour: 5, bomb: 1, boss: 1, extra: { hourRate: 0.3 } }),
+  L('Oasis', 5, 5, { bubbles: 11, layers: 6 }, { s: 'diamond', f: [0.6, 0.6, 0.5], bub: 6, hour: 2, extra: { bubbleRate: 0.2 } }),
+  L('Obelisks', 5, 6, { layers: 7 }, { s: 'zed', f: [0.6, 0.6, 0.5, 0.4], hour: 3, lim: 1 }),
+  L('Buried Crown', 5, 5, { gems: 10 }, { s: 'hourglass', f: [0.7, 0.6, 0.5, 0.4], gem: 10, hour: 3 }),
+  L('Heatwave', 5, 5, { magma: 6, hours: 4 }, { f: [0.6, 0.6, 0.4], mag: 5, hour: 3, extra: { magmaRate: 0.2, hourRate: 0.2 } }),
+  L('Sandstorm', 5, 5, { score: 30000 }, { f: [0.6, 0.6, 0.5], hour: 4, extra: { gemRate: 0.12, hourRate: 0.3, bombRate: 0.08 } }),
+  L('Broken Columns', 6, 5, { layers: 6 }, { s: 'steps', f: [0.7, 0.6, 0.5], hour: 4, lim: 1 }),
+  L('Last Grain', 5, 5, { hours: 18 }, { s: 'round', f: [0.7, 0.6, 0.5], hour: 5, extra: { hourRate: 0.45 } }),
+  L('Locust Road', 5, 6, { combo: 6 }, { s: 'ring', f: [0.85, 0.8, 0.75, 0.7, 0.6], bomb: 2, hour: 3 }),
+  L('Vault of Ages', 6, 5, { gems: 8, ice: 8 }, { pool: 'deep', s: 'round', f: [0.7, 0.65, 0.6, 0.4], gem: 8, ice: 8, hour: 3 }),
+  L('Throne of the Sun', 6, 6, { hours: 12, layers: 8, gems: 6 }, { pool: 'deep', f: [0.75, 0.7, 0.6, 0.5, 0.3], hour: 6, gem: 6, bomb: 2, boss: 1, extra: { hourRate: 0.4, bombRate: 0.1 } }),
+];
+// Thunderhead: storm blocks fill gaps in the fullest layer, so slices chain
+const T = [
+  L('First Strike', 4, 4, { storms: 2 }, { f: [0.7, 0.6], storm: 2 }),
+  L('Static', 4, 4, { layers: 4 }, { f: [0.6, 0.6, 0.4], storm: 2 }),
+  L('Cloudbank', 5, 4, { storms: 3 }, { s: 'round', f: [0.6, 0.6, 0.4], storm: 3 }),
+  L('Lightning Rod', 4, 5, { combo: 4 }, { f: [0.75, 0.7, 0.65, 0.5], storm: 2 }),
+  L('Silver Lining', 5, 5, { gems: 11 }, { s: 'ring', f: [0.6, 0.6, 0.5], gem: 7, storm: 3, lim: 1 }),
+  L('Hailstones', 5, 5, { ice: 9 }, { f: [0.7, 0.7, 0.5], ice: 9, storm: 3 }),
+  L('Kite Weather', 5, 5, { layers: 9 }, { s: 'diamond', f: [0.6, 0.6, 0.5, 0.4], storm: 3 }),
+  L('Tailwind', 5, 5, { storms: 11, layers: 6 }, { s: 'zed', f: [0.6, 0.6, 0.5], storm: 4, extra: { stormRate: 0.25 } }),
+  L('Rolling Thunder', 5, 5, { combo: 5 }, { f: [0.8, 0.75, 0.7, 0.6], storm: 4 }),
+  L('Eye of the Storm', 6, 5, { storms: 8, layers: 7 }, { s: 'ring', f: [0.7, 0.65, 0.6, 0.4], storm: 6, bomb: 1, boss: 1, extra: { stormRate: 0.25 } }),
+  L('Updraft', 5, 5, { bubbles: 13, layers: 5 }, { s: 'round', f: [0.6, 0.6, 0.5], bub: 7, storm: 2, extra: { bubbleRate: 0.25 } }),
+  L('Broken Spire', 5, 6, { layers: 8 }, { s: 'shoe', f: [0.7, 0.6, 0.6, 0.5], storm: 4, lim: 1 }),
+  L('Charged Air', 5, 5, { storms: 9, gems: 11 }, { s: 'plus', f: [0.7, 0.6, 0.5, 0.4], storm: 4, gem: 6, extra: { stormRate: 0.2 } }),
+  L('Weather Engine', 5, 5, { gears: 10, storms: 8 }, { s: 'round', f: [0.6, 0.6, 0.5], gear: 4, storm: 3, extra: { gearRate: 0.15, stormRate: 0.15 } }),
+  L('Cloudburst', 5, 5, { score: 45000 }, { f: [0.7, 0.6, 0.5], storm: 5, extra: { gemRate: 0.12, stormRate: 0.25 } }),
+  L('Thunder Road', 6, 5, { layers: 8 }, { s: 'hourglass', f: [0.7, 0.6, 0.6, 0.4], storm: 5, lim: 1 }),
+  L('Black Anvil', 5, 5, { bombs: 10, storms: 8 }, { f: [0.7, 0.65, 0.6, 0.4], bomb: 5, storm: 4, extra: { bombRate: 0.18, stormRate: 0.15 } }),
+  L('Chain Lightning', 5, 6, { combo: 9 }, { s: 'round', f: [0.85, 0.8, 0.75, 0.7, 0.6], storm: 5, bomb: 1 }),
+  L('Pressure Front', 6, 5, { ice: 12, storms: 5 }, { pool: 'deep', f: [0.7, 0.7, 0.6, 0.4], ice: 12, storm: 5, extra: { stormRate: 0.15 } }),
+  L('Crown of Thunder', 6, 6, { storms: 12, layers: 10, gems: 8 }, { pool: 'deep', f: [0.75, 0.7, 0.65, 0.5, 0.4], storm: 8, gem: 8, bomb: 2, boss: 1, extra: { stormRate: 0.3, bombRate: 0.1 } }),
+];
+// Glowdeep: spores grow caps on the squares beside them
+const G = [
+  L('Damp Steps', 4, 4, { spores: 2 }, { f: [0.5, 0.4], spore: 2 }),
+  L('Button Caps', 4, 4, { layers: 3 }, { f: [0.5, 0.4, 0.2], spore: 2 }),
+  L('Fairy Circle', 5, 4, { spores: 4 }, { s: 'ring', f: [0.5, 0.5], spore: 3, extra: { sporeRate: 0.15 } }),
+  L('Glowworm', 5, 4, { gems: 6 }, { s: 'round', f: [0.6, 0.5, 0.3], gem: 6, spore: 2 }),
+  L('Stalactites', 4, 5, { layers: 6 }, { f: [0.6, 0.5, 0.4, 0.3], spore: 3, lim: 1 }),
+  L('Root Cellar', 5, 5, { vines: 8, spores: 3 }, { f: [0.5, 0.5, 0.3], vine: 4, spore: 3 }),
+  L('Puffball', 5, 5, { spores: 13 }, { s: 'diamond', f: [0.6, 0.5, 0.4], spore: 4, extra: { sporeRate: 0.2 } }),
+  L('Cold Spring', 5, 5, { ice: 8 }, { s: 'shoe', f: [0.7, 0.6, 0.4], ice: 8, spore: 2 }),
+  L('Echo Chamber', 5, 5, { combo: 5 }, { f: [0.75, 0.7, 0.65, 0.5], spore: 4 }),
+  L('The Old Mushroom King', 6, 5, { spores: 8, layers: 7 }, { s: 'round', f: [0.6, 0.6, 0.5, 0.3], spore: 6, bomb: 1, boss: 1, extra: { sporeRate: 0.2 } }),
+  L('Underground River', 5, 5, { bubbles: 8 }, { s: 'zed', f: [0.6, 0.6, 0.4], bub: 7, spore: 2, extra: { bubbleRate: 0.25 } }),
+  L('Lantern Moss', 5, 5, { gems: 15 }, { s: 'plus', f: [0.7, 0.6, 0.5, 0.4], gem: 10, spore: 3, lim: 1 }),
+  L('Collapse', 5, 5, { bombs: 11, layers: 6 }, { f: [0.7, 0.6, 0.5], bomb: 5, spore: 3, extra: { bombRate: 0.18 } }),
+  L('Mycelium', 5, 5, { spores: 18 }, { f: [0.5, 0.5, 0.4], spore: 6, extra: { sporeRate: 0.3 } }),
+  L('Magma Vein', 5, 5, { magma: 14, spores: 9 }, { s: 'round', f: [0.6, 0.5, 0.4], mag: 6, spore: 4, extra: { magmaRate: 0.25, sporeRate: 0.1 } }),
+  L('Deep Harvest', 5, 5, { score: 40000 }, { f: [0.6, 0.5, 0.4], spore: 5, extra: { gemRate: 0.14, sporeRate: 0.2, bombRate: 0.08 } }),
+  L('Crystal Gallery', 6, 5, { gems: 10, ice: 6 }, { s: 'steps', f: [0.7, 0.6, 0.5, 0.4], gem: 10, ice: 6, spore: 3 }),
+  L('Nine Tunnels', 6, 5, { layers: 9 }, { s: 'ring', f: [0.6, 0.6, 0.5, 0.4], spore: 5, lim: 1 }),
+  L('Wild Growth', 5, 6, { combo: 7 }, { f: [0.8, 0.75, 0.7, 0.65, 0.5], spore: 5, bomb: 2 }),
+  L('Heart of the Deep', 6, 6, { spores: 14, layers: 10, gems: 8 }, { pool: 'deep', f: [0.7, 0.65, 0.6, 0.4, 0.3], spore: 8, gem: 8, bomb: 2, boss: 1, extra: { sporeRate: 0.3, bombRate: 0.1 } }),
+];
+// Voltline: flicker blocks only count while they are lit
+const V = [
+  L('Power On', 4, 4, { flicks: 2 }, { f: [0.6, 0.5], flick: 2 }),
+  L('Night Shift', 4, 4, { layers: 3 }, { f: [0.6, 0.5, 0.3], flick: 2 }),
+  L('Loose Wiring', 5, 4, { flicks: 4 }, { s: 'round', f: [0.6, 0.5, 0.3], flick: 3, extra: { flickRate: 0.15 } }),
+  L('Vending Row', 5, 4, { gems: 6 }, { f: [0.6, 0.5, 0.3], gem: 6, flick: 3 }),
+  L('Roundabout', 5, 5, { layers: 5 }, { s: 'ring', f: [0.6, 0.6, 0.4], flick: 3, lim: 1 }),
+  L('Circuit Breaker', 5, 5, { bombs: 9, flicks: 7 }, { f: [0.7, 0.6, 0.5], bomb: 4, flick: 3, extra: { flickRate: 0.1 } }),
+  L('Cold Storage', 5, 5, { ice: 9 }, { s: 'zed', f: [0.7, 0.7, 0.4], ice: 9, flick: 2 }),
+  L('Signal Tower', 4, 6, { layers: 8 }, { f: [0.6, 0.6, 0.5, 0.4], flick: 4 }),
+  L('Strobe', 5, 5, { combo: 5 }, { f: [0.8, 0.75, 0.7, 0.6], flick: 4 }),
+  L('The Grid', 6, 5, { flicks: 9, layers: 6 }, { f: [0.7, 0.6, 0.5, 0.3], flick: 6, bomb: 1, boss: 1, extra: { flickRate: 0.22 } }),
+  L('Night Market', 5, 5, { gems: 15 }, { s: 'plus', f: [0.7, 0.6, 0.5, 0.4], gem: 10, flick: 3, lim: 1 }),
+  L('Backup Generator', 5, 5, { storms: 10, flicks: 8 }, { s: 'round', f: [0.6, 0.6, 0.5], storm: 4, flick: 4, extra: { stormRate: 0.2, flickRate: 0.12 } }),
+  L('Expressway', 6, 5, { layers: 7 }, { s: 'hourglass', f: [0.7, 0.6, 0.5, 0.3], flick: 4 }),
+  L('Gridlock', 5, 5, { gears: 11, flicks: 7 }, { f: [0.6, 0.6, 0.5], gear: 5, flick: 3, extra: { gearRate: 0.2 } }),
+  L('Overclock', 5, 5, { score: 46000 }, { f: [0.6, 0.6, 0.5], flick: 4, storm: 2, extra: { gemRate: 0.14, flickRate: 0.15, bombRate: 0.08 } }),
+  L('Blackout', 5, 5, { flicks: 20 }, { s: 'diamond', f: [0.6, 0.6, 0.5, 0.3], flick: 6, extra: { flickRate: 0.4 } }),
+  L('Deadline', 5, 5, { hours: 13, flicks: 5 }, { f: [0.6, 0.6, 0.4], hour: 4, flick: 3, extra: { hourRate: 0.35, flickRate: 0.08 } }),
+  L('Glass Elevator', 5, 6, { combo: 7 }, { s: 'shoe', f: [0.85, 0.8, 0.75, 0.7, 0.6], bomb: 2, flick: 3 }),
+  L('Midtown Melt', 6, 5, { ice: 10, gems: 8 }, { pool: 'deep', s: 'steps', f: [0.7, 0.65, 0.6, 0.4], ice: 10, gem: 8, flick: 4, lim: 1 }),
+  L('City That Never Sleeps', 6, 6, { flicks: 14, layers: 9, gems: 8 }, { pool: 'deep', f: [0.75, 0.7, 0.6, 0.5, 0.3], flick: 8, gem: 8, bomb: 2, boss: 1, extra: { flickRate: 0.32, bombRate: 0.1 } }),
+];
+// Northreach: frost hearts freeze their neighbours. The last world mixes in everything learned on the way.
+const R = [
+  L('Thin Ice', 4, 4, { frosts: 2 }, { f: [0.6, 0.5], frost: 2 }),
+  L('Breath of Winter', 4, 4, { ice: 5 }, { f: [0.6, 0.5], ice: 3, frost: 2 }),
+  L('Ice Floe', 5, 4, { layers: 4 }, { s: 'round', f: [0.6, 0.5, 0.3], frost: 3 }),
+  L('Snowblind', 5, 4, { frosts: 8 }, { s: 'shoe', f: [0.6, 0.5, 0.3], frost: 3, extra: { frostRate: 0.15 } }),
+  L('Northern Pearls', 5, 5, { gems: 11 }, { s: 'diamond', f: [0.6, 0.6, 0.5], gem: 8, frost: 2, lim: 1 }),
+  L('Geyser Field', 5, 5, { magma: 12, frosts: 7 }, { f: [0.6, 0.5, 0.4], mag: 5, frost: 3, extra: { magmaRate: 0.25, frostRate: 0.08 } }),
+  L('Whale Road', 5, 5, { bubbles: 10 }, { s: 'ring', f: [0.6, 0.6, 0.4], bub: 8, frost: 2, extra: { bubbleRate: 0.3 } }),
+  L('Long Night', 5, 5, { layers: 7 }, { f: [0.7, 0.6, 0.5, 0.3], flick: 4, frost: 2 }),
+  L('Avalanche', 5, 6, { combo: 6 }, { f: [0.8, 0.75, 0.7, 0.6], bomb: 2, frost: 3 }),
+  L('The Frost Giant', 6, 5, { frosts: 8, ice: 14, layers: 6 }, { f: [0.7, 0.65, 0.5, 0.3], frost: 5, ice: 6, bomb: 2, boss: 1, extra: { frostRate: 0.25, bombRate: 0.08 } }),
+  L('Permafrost', 5, 5, { ice: 16 }, { s: 'zed', f: [0.7, 0.7, 0.5], ice: 10, frost: 3 }),
+  L('Polar Storm', 5, 5, { storms: 12, frosts: 8 }, { s: 'round', f: [0.7, 0.6, 0.5], storm: 5, frost: 3, extra: { stormRate: 0.25, frostRate: 0.08 } }),
+  L('Frozen Hours', 5, 5, { hours: 14, layers: 5 }, { f: [0.6, 0.6, 0.4], hour: 4, frost: 3, extra: { hourRate: 0.4 } }),
+  L('Glacier Gate', 6, 5, { layers: 8 }, { s: 'hourglass', f: [0.7, 0.6, 0.5, 0.4], frost: 4, storm: 2, lim: 1 }),
+  L('Aurora', 5, 5, { score: 50000 }, { f: [0.7, 0.6, 0.5], storm: 3, frost: 2, extra: { gemRate: 0.16, stormRate: 0.2, bombRate: 0.1 } }),
+  L('Hidden Grove', 5, 5, { spores: 6, vines: 8 }, { s: 'round', f: [0.5, 0.5, 0.4], spore: 4, vine: 4, frost: 2, extra: { sporeRate: 0.2 } }),
+  L('Singularity Bay', 5, 5, { holes: 4, gems: 6 }, { f: [0.6, 0.5, 0.4], hole: 3, gem: 6, frost: 2 }),
+  L('Iron Winter', 6, 5, { gears: 12, frosts: 7 }, { f: [0.7, 0.6, 0.5, 0.4], gear: 6, frost: 4, extra: { gearRate: 0.2, frostRate: 0.1 } }),
+  L('Everything At Once', 6, 6, { combo: 7, gems: 10 }, { pool: 'deep', s: 'round', f: [0.8, 0.75, 0.7, 0.6, 0.5], gem: 10, storm: 4, bomb: 3, frost: 3, flick: 2 }),
+  L('The Last Slice', 6, 6, { frosts: 12, storms: 8, layers: 12, gems: 10 }, { pool: 'deep', f: [0.75, 0.7, 0.65, 0.5, 0.4], frost: 6, storm: 6, gem: 10, bomb: 3, boss: 1, extra: { frostRate: 0.25, stormRate: 0.25, bombRate: 0.1 } }),
+];
 
-export const LEVELS = [...F, ...O, ...S, ...E, ...B, ...X, ...N].map((l, i) => {
+/** Worlds in the order players see them: the main ones, then the seasonal ones. (Their place in WORLDS never changes, because saved progress counts on it.) */
+export const ORDER = WORLDS.map((w, i) => i).sort((a, b) => !!WORLDS[a].fest - !!WORLDS[b].fest || a - b);
+const MAIN = ORDER.filter((w) => !WORLDS[w].fest);
+export const MAIN_LEVELS = MAIN.length * 20;
+export const LEVELS = [...F, ...O, ...S, ...E, ...B, ...X, ...N, ...D, ...T, ...G, ...V, ...R].map((l, i) => {
   const world = Math.floor(i / 20);
   const t = TUNE[i] || {};
-  return { ...l, id: i + 1, world, idx: i % 20, fest: !!WORLDS[world].fest, num: WORLDS[world].fest ? (i % 20) + 1 : i + 1, limit: l.lim ? t.limit ?? 99 : 0, star3: t.star3 ?? 30, star2: t.star2 ?? 50 };
+  return { ...l, id: i + 1, world, idx: i % 20, fest: !!WORLDS[world].fest, num: (WORLDS[world].fest ? 0 : MAIN.indexOf(world) * 20) + (i % 20) + 1, limit: l.lim ? t.limit ?? 99 : 0, star3: t.star3 ?? 30, star2: t.star2 ?? 50 };
 });
+/** The level after this one, or null at the end of the main road and of each seasonal world. */
+export function nextLevel(id) { const l = LEVELS[id - 1]; if (l.idx < 19) return LEVELS[id]; const w = l.fest ? undefined : MAIN[MAIN.indexOf(l.world) + 1]; return w === undefined ? null : LEVELS[w * 20]; }
 
 function presetFor(l) {
   return (g) => {
@@ -217,8 +343,8 @@ function presetFor(l) {
       }
     });
     const bag = r.shuffle(cells);
-    const take = (k, n = 0, hp = 1) => { for (let i = 0; i < n && bag.length; i++) { const c = bag.pop(); c.k = k; c.hp = hp; } };
-    take('ice', l.ice, 2); take('bomb', l.bomb); take('bubble', l.bub); take('magma', l.mag); take('gear', l.gear); take('gift', l.gift); take('rocket', l.rock);
+    const take = (k, n = 0, hp = 1) => { for (let i = 0; i < n && bag.length; i++) { const c = bag.pop(); c.k = k; c.hp = hp; if (k === 'hour') c.t0 = c.t = 10 + c.y * 4; } };
+    take('ice', l.ice, 2); take('bomb', l.bomb); take('bubble', l.bub); take('magma', l.mag); take('gear', l.gear); take('gift', l.gift); take('rocket', l.rock); take('hour', l.hour); take('storm', l.storm); take('spore', l.spore); take('flick', l.flick); take('frost', l.frost);
     for (let i = 0; i < (l.gem || 0) && bag.length; i++) bag.pop().gem = true;
     const free = (max) => { const o = []; for (let y = 0; y < Math.min(g.h, max); y++) for (const [x, z, c] of g.layer(y)) if (!c) o.push([x, y, z]); return o; };
     const spot = (k, n = 0, hp = 1) => {
@@ -239,7 +365,7 @@ export function levelConfig(id) {
   return {
     n: l.n, h: l.h, shape: l.s, goals: l.g, moves: l.limit, mode: 'adventure', id,
     pool: l.pool || (l.n <= 4 || l.s === 'ring' || l.s === 'plus' || l.s === 'diamond' ? 'easy' : 'mid'),
-    help: 0.8, vineEvery: l.vine ? 3 : 0, vineCap: Math.round(l.n * l.n * 0.5), holeHp: 2, magmaEvery: l.mag ? 2 : 0, gearEvery: l.gear ? 3 : 0,
+    help: 0.8, vineEvery: l.vine ? 3 : 0, vineCap: Math.round(l.n * l.n * 0.5), holeHp: 2, magmaEvery: l.mag ? 2 : 0, gearEvery: l.gear ? 3 : 0, hourLife: 9, sporeEvery: l.spore ? 4 : 0, flickEvery: l.flick ? 2 : 0, frostEvery: l.frost ? 3 : 0,
     powers: { hammer: 1, prism: 1, swap: 1 },
     ...l.extra, preset: presetFor(l),
   };

@@ -24,6 +24,21 @@ export const SONGS = {
   clock: { title: 'Wind Me Up', bpm: 108, root: 'C4', band: { lead: 'marimba', arp: 'kalimba', bass: 'round', pad: 'flute', kit: 'clock' },
     A: { ch: 'C Am F G C Em F G', mel: ['G5/2 E5/2 G5/2 C6/2 B5/2 A5/2 G5/4', 'A5/2 E5/2 A5/2 C6/2 B5/2 A5/2 E5/4', 'F5/2 A5/2 C6/2 A5/2 F5/2 A5/2 C6/4', 'B5/2 A5/2 G5/2 F5/2 D5/4 G5/4', 'G5/2 E5/2 G5/2 C6/2 E6/4 D6/4', 'B5/2 G5/2 E5/2 G5/2 B5/4 G5/4', 'A5/2 C6/2 A5/2 F5/2 D5/2 F5/2 A5/4', 'G5/4 B5/4 D6/4 -/4'] },
     B: { ch: 'F G Em Am Dm G C C', mel: ['C6/4 A5/2 C6/2 F6/4 C6/4', 'B5/4 G5/2 B5/2 D6/4 B5/4', 'G5/2 B5/2 E6/4 B5/4 G5/4', 'A5/2 C6/2 E6/4 C6/8', 'D6/4 A5/2 D6/2 F6/4 D6/4', 'B5/2 D6/2 G5/4 B5/4 D6/4', 'C6/4 G5/4 E5/4 G5/4', 'C6/8 -/8'] } },
+  dunes: { title: 'Long Shadows', bpm: 106, root: 'D4', band: { lead: 'oud', arp: 'kalimba', bass: 'round', pad: 'flute', kit: 'desert' },
+    A: { ch: 'Dm Dm Eb Dm Gm Dm A Dm', mel: ['D5/3 Eb5/1 F5/2 Eb5/2 D5/4 A4/4', 'D5/2 F5/2 A5/4 G5/2 F5/2 Eb5/4', 'G5/3 F5/1 Eb5/4 D5/2 Eb5/2 G5/4', 'F5/2 Eb5/2 D5/12', 'Bb5/3 A5/1 G5/4 F5/2 G5/2 Bb5/4', 'A5/6 G5/2 F5/4 D5/4', 'C#5/3 E5/1 G5/4 F5/2 E5/2 C#5/4', 'D5/12 -/4'] },
+    B: { ch: 'Bb C Dm Dm Bb Gm A Dm', mel: ['D6/4 C6/2 Bb5/2 F5/4 Bb5/4', 'C6/4 Bb5/2 G5/2 E5/4 G5/4', 'A5/3 Bb5/1 A5/4 F5/4 D5/4', 'F5/2 G5/2 A5/12', 'D6/3 D6/1 C6/4 Bb5/4 F5/4', 'G5/3 A5/1 Bb5/4 D6/4 Bb5/4', 'A5/4 C#6/2 Bb5/2 A5/4 G5/4', 'D5/12 -/4'] } },
+  storm: { title: 'Silver Lightning', bpm: 124, root: 'B4', band: { lead: 'lead', arp: 'epiano', bass: 'drive', pad: 'pad', kit: 'storm' },
+    A: { ch: 'Bm G D A Bm G Em F#', mel: ['B5/4 F#5/4 D5/4 F#5/4', 'G5/4 B5/4 D6/8', 'A5/4 F#5/4 D5/4 A5/4', 'C#6/6 B5/2 A5/8', 'B5/4 F#5/4 D6/4 C#6/4', 'B5/4 G5/4 D5/4 G5/4', 'E5/4 G5/4 B5/4 E6/4', 'C#6/6 Bb5/2 F#5/8'] },
+    B: { ch: 'G A Bm D G A F# Bm', mel: ['D6/6 B5/2 G5/4 B5/4', 'C#6/6 A5/2 E5/4 A5/4', 'D6/4 C#6/4 B5/4 F#5/4', 'A5/8 F#5/8', 'E6/6 D6/2 B5/4 G5/4', 'C#6/4 E6/4 C#6/4 A5/4', 'Bb5/4 C#6/4 F#5/4 Bb5/4', 'B5/12 -/4'] } },
+  glow: { title: 'Under the Caps', bpm: 98, root: 'E4', band: { lead: 'kalimba', arp: 'chime', bass: 'round', pad: 'pad', kit: 'cave' },
+    A: { ch: 'Em Em C G Am Em C D', mel: ['E5/2 G5/2 B5/4 A5/2 G5/2 E5/4', 'D5/2 E5/2 G5/4 E5/8', 'C5/2 E5/2 G5/4 B5/4 A5/4', 'G5/6 D5/2 B4/8', 'A5/2 C6/2 B5/4 A5/2 G5/2 E5/4', 'G5/4 E5/4 B5/8', 'C6/2 B5/2 G5/4 E5/4 G5/4', 'F#5/4 A5/4 D5/8'] },
+    B: { ch: 'C D G Em Am D G G', mel: ['G5/3 E5/3 C5/2 G5/4 C6/4', 'A5/3 F#5/3 D5/2 A5/4 D6/4', 'B5/6 D6/2 B5/4 G5/4', 'E5/4 G5/4 B5/8', 'C6/3 A5/3 E5/2 A5/4 C6/4', 'D6/4 C6/2 A5/2 F#5/4 A5/4', 'B5/4 G5/4 D5/4 B4/4', 'G5/12 -/4'] } },
+  volt: { title: 'Neon Mile', bpm: 118, root: 'F4', band: { lead: 'lead', arp: 'pluck', bass: 'punch', pad: 'pad', kit: 'arcade' },
+    A: { ch: 'Fm Db Ab Eb Fm Db Eb Eb', mel: ['F5/2 -/1 F5/1 Ab5/2 C6/2 Bb5/2 Ab5/2 F5/4', 'F5/2 Ab5/2 Db6/4 C6/2 Ab5/2 F5/4', 'Eb5/2 -/1 Eb5/1 Ab5/2 C6/2 Eb6/4 C6/4', 'Bb5/4 G5/4 Eb5/8', 'F5/2 -/1 F5/1 Ab5/2 C6/2 Bb5/2 Ab5/2 F5/4', 'Db6/4 C6/2 Ab5/2 F5/4 Ab5/4', 'G5/2 Bb5/2 Eb6/4 Db6/4 Bb5/4', 'C6/6 Bb5/2 G5/8'] },
+    B: { ch: 'Db Eb Fm Ab Db Eb C Fm', mel: ['Ab5/4 F5/4 Db6/4 Ab5/4', 'Bb5/4 G5/4 Eb6/4 Bb5/4', 'C6/6 Ab5/2 F5/4 C6/4', 'Eb6/4 C6/4 Ab5/8', 'F6/6 Eb6/2 Db6/4 Ab5/4', 'Eb6/4 Db6/2 Bb5/2 G5/4 Bb5/4', 'C6/4 E5/4 G5/4 Bb5/4', 'Ab5/4 F5/12'] } },
+  aurora: { title: 'Green Skies', bpm: 92, root: 'D4', band: { lead: 'chime', arp: 'epiano', bass: 'round', pad: 'pad', kit: 'snow' },
+    A: { ch: 'D A Bm G D A G A', mel: ['A5/6 F#5/2 D5/8', 'C#6/6 A5/2 E5/8', 'D6/6 B5/2 F#5/4 B5/4', 'B5/4 A5/4 G5/8', 'F#5/4 A5/4 D6/8', 'C#6/4 B5/4 A5/4 E5/4', 'G5/4 B5/4 D6/4 B5/4', 'A5/12 -/4'] },
+    B: { ch: 'G D Em Bm G D A D', mel: ['B5/6 D6/2 B5/4 G5/4', 'A5/6 F#5/2 D5/4 A5/4', 'G5/4 B5/4 E6/8', 'D6/4 C#6/4 B5/4 F#5/4', 'G5/4 B5/4 D6/4 E6/4', 'F#6/6 E6/2 D6/4 A5/4', 'C#6/4 E6/4 A5/4 C#6/4', 'D6/12 -/4'] } },
   // Two old tunes in the public domain, in fresh arrangements
   xmas: { title: 'Jingle Bells (Glass Mix)', bpm: 118, root: 'G4', band: { lead: 'chime', arp: 'epiano', bass: 'round', pad: 'pad', kit: 'sleigh' },
     A: { ch: 'G G G G C G A D', mel: ['B5/4 B5/4 B5/8', 'B5/4 B5/4 B5/8', 'B5/4 D6/4 G5/6 A5/2', 'B5/12 -/4', 'C6/4 C6/4 C6/6 C6/2', 'C6/4 B5/4 B5/4 B5/4', 'B5/4 A5/4 A5/4 B5/4', 'A5/8 D6/8'] },
@@ -39,6 +54,11 @@ export const parseBar = (b) => { let t = 0; return b.split(' ').map((x) => { con
 
 // 16-step drum grids: digits are velocity 1-9
 export const KITS = {
+  desert: { frame: '9.....7...8..6..', conga: '..5..5.6..5..556', clap: '....5.......5...', shaker: '5.3.5.3.5.3.5.3.' },
+  storm: { kick: '9.....8...9.....', snare: '....8.......8..4', hat: '5.4.5.4.5.4.5.45', open: '..............5.' },
+  cave: { kick: '8.........6.....', conga: '...5..6....5..4.', rim: '....4.......4...', tick: '6...4...6...4.3.' },
+  arcade: { kick: '9...9...9...9..5', snare: '....8.......8...', clap: '....5.......5.3.', hat: '5.6.5.6.5.6.5.65', open: '..5...5...5...5.' },
+  snow: { kick: '7.......5.......', rim: '....4.......4...', bell: '5...3...5...3...', shaker: '3.2.3.2.3.2.3.2.' },
   forge: { kick: '9.....7.9..7....', anvil: '....7.......7.5.', conga: '..6..6....6..6.6', shaker: '4...4...4...4...' },
   clock: { kick: '8.......8.......', rim: '7...5...7...5...', tick: '8.4.6.4.8.4.6.4.', shaker: '..3...3...3...3.' },
   sleigh: { kick: '8...8...8...8...', snare: '....4.......4..3', bell: '8.4.6.4.8.4.6.4.', shaker: '..3...3...3...3.' },

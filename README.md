@@ -8,7 +8,7 @@ A 3D glass block puzzle for the browser. Fill a flat layer of the cube and a bla
 - **Classic**: Beginner (4×4×4), Medium (5×5×5) and Expert (6×6×6 with multi-layer pieces). Levels rise as you slice, shapes get harder, and short dares pay out power-ups.
 - **Gem rush**: the same three sizes with glowing gems worth 500 points each, which also push your combo up.
 - **Daily cube**: one seeded cube per day, with a streak.
-- **Adventure**: 100 levels in five worlds, plus two seasonal worlds of 20 levels, each with its own rule, scenery, block material, song and sounds.
+- **Adventure**: 200 levels in ten worlds, plus two seasonal worlds of 20 levels, each with its own rule, scenery, block material, song and sounds.
   - Mosswood: creeping vines. Coral Deep: bubbles that float up. Starfall: black holes that swallow neighbours.
   - Emberforge: magma that melts down a layer at a time. Brasswork: gears that make whole layers turn.
   - Seasonal, open 1 December to 15 January and not counted in the level total: Winterlight (Christmas) has presents to open, Midnight (New Year) has rockets that clear their column.
