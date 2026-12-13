@@ -1,3 +1,6 @@
 node_modules
 dist
 tests/screenshots
+portal
+media/raw
+media/*.mp4

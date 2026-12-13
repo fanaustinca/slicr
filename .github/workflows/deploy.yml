@@ -1,4 +1,4 @@
-name: Test & Deploy to GitHub Pages
+name: Test, deploy and update the portal branches
 
 on:
   push:
@@ -53,3 +53,41 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # The crazygames and poki branches are main plus a one-line platform.json. After every tested push to main this
+  # merges it into both, tests each one against its site's rules, and keeps the folder to upload as an artifact.
+  portals:
+    name: Update ${{ matrix.site }} branch
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [crazygames, poki]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Merge main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B ${{ matrix.site }} origin/${{ matrix.site }}
+          git merge --no-edit ${{ github.sha }}
+          grep -q '"${{ matrix.site }}"' platform.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx puppeteer browsers install chrome
+      - run: node tests/portal.mjs ${{ matrix.site }}
+      - run: git push origin ${{ matrix.site }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slicr-${{ matrix.site }}
+          path: portal/${{ matrix.site }}

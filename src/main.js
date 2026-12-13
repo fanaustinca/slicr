@@ -17,6 +17,7 @@ import { AudioEngine } from './audio.js';
 import { SONGS } from './songs.js';
 import { $, $$, el, fmt, I, popup, banner, toast, confetti, countUp } from './ui.js';
 import { makeDev } from './dev.js';
+import platform from './platform/index.js';
 import { save, persist, wipe, addScore, best, worldStars, levelOpen, worldOpen, skinOpen, SKINS, ACH, today } from './save.js';
 
 const ui = $('#ui'); const loading = el('<div class="load"><i></i></div>'); document.body.append(loading);
@@ -39,11 +40,13 @@ const hud = {
     else if (s.bombs.length) banner('KABOOM', '', 'gold', 1.1); else if (s.gems) banner('GEMS!', `${s.gems} collected`, 'gold', 1.1); else banner('SLICE!', '', '', 0.95);
     if (s.combo >= 5 || n > 1 || s.perfect) confetti(50 + Math.min(120, s.combo * 10));
     st.multi = Math.max(st.multi, n);
+    // the points never sit on top of the banner's words (the banner animates, so measure its place in the layout)
+    const b = $('.banner'), q = $$('.pop.points').at(-1); if (b && q) q.style.top = Math.max(parseFloat(q.style.top) || 0, b.offsetTop + b.offsetHeight + q.offsetHeight / 2 + 6) + 'px';
   },
   gift(k) { if (k !== 'points' && k !== 'surge') gain(k); refresh(); },
   step(s) {
     if (s.t === 'surge') { if (s.on) { banner('SURGE', 'Double points for 6 pieces, plus a power-up', 'gold', 1.8); audio.sfx('surge', { gain: 0.6, send: 0.3 }); stage.ca = 1; stage.flashTo('#ffc860', 0.2); save.stats.surges++; gain(s.power); } refresh(); return 0.05; }
-    if (s.t === 'level') { banner(`LEVEL ${s.level}`, s.level === run.g.cfg.dripFrom ? 'Watch out: blobs start dripping in' : 'Shapes get trickier', 'lvl', 1.6); audio.fanfare(); worlds.setPalette(s.level - 1); audio.play(Math.floor((s.level - 1) / 3) % 2 ? 'classic2' : 'classic'); fx.ring(0, 0.1, 0, 7, new THREE.Color(THEMES.classic.accent), 1); refresh(); return 0.2; }
+    if (s.t === 'level') { run.rose = performance.now(); banner(`LEVEL ${s.level}`, s.level === run.g.cfg.dripFrom ? 'Watch out: blobs start dripping in' : 'Shapes get trickier', 'lvl', 1.6); audio.fanfare(); worlds.setPalette(s.level - 1); audio.play(Math.floor((s.level - 1) / 3) % 2 ? 'classic2' : 'classic'); fx.ring(0, 0.1, 0, 7, new THREE.Color(THEMES.classic.accent), 1); refresh(); return 0.2; }
     if (s.t === 'rescue') { banner('LIFELINE', s.slots.length > 1 ? 'The golden pieces are cut to fit' : 'The golden piece is cut to fit', 'gold', 2); audio.fanfare(); stage.flashTo('#ffc860', 0.16); run.stuck = false; unhint('stuck'); save.stats.lifelines += run.dev ? 0 : 1; for (const i of s.slots) view.trayFx[i] = { in: -0.3 }; view.setActive(s.y); refresh(); return 0.2; }
     if (s.t === 'stuck') { hint('No piece fits. Use a power-up to keep going!', 'stuck'); $$('.pw').forEach((b) => b.classList.toggle('nudge', !b.disabled)); audio.sfx('deny', { gain: 0.4 }); run.stuck = true; refresh(); return 0; }
     if (s.t === 'win') { winLevel(s); return 0; } if (s.t === 'lose') { endRun(s.why); return 0; }
@@ -54,9 +57,33 @@ const view = new BoardView(stage, blocks, extras, fx, worlds, audio, hud);
 
 // ------------------------------------------------------------------ state
 let screen = '', run = null, mapWorld = save.world, shown = 0, hintEl = null, attract = { t: 0 };
+const devOn = __DEVTOOLS__ && /[?&]dev\b/.test(location.search); // the developer commands only exist with ?dev in the address
+if (!devOn) save.dev = false;
+if (!skinOpen(SKINS.find((s) => s.id === save.skin) || SKINS[0])) save.skin = 0;
+if (save.tier) stage.setTier(save.tier); stage.ontier = (t) => { save.tier = t; persist(); };
 const applySettings = () => { view.motion = save.set.motion ? 1 : 0.15; view.autoLayer = save.set.auto; view.skin = save.skin; audio.setVol('music', save.set.music); audio.setVol('sfx', save.set.sfx); };
 applySettings();
 const click = () => { audio.unlock(); audio.sfx('click', { gain: 0.35 }); };
+// ------------------------------------------------------------------ the site around the game: ad breaks, mute switch, gameplay signals
+const ad = { on: false, last: performance.now(), played: false }; let playing = false;
+platform.onmute = () => audio.hush('site', platform.muted); platform.onmute();
+/** Runs `next` after an ad, if the site has one to show. Only ever called between games or from a pause the player ends. */
+async function adBreak(next) {
+  if (ad.on) return; if (!platform.ads) { next(); return; }
+  ad.on = true; signal(); const wall = el('<div class="adwait"></div>'); document.body.append(wall);
+  await platform.adBreak(() => { audio.hush('ad', true); ad.last = performance.now(); });
+  audio.hush('ad', false); wall.remove(); ad.on = false; next();
+}
+/** Starts a game. Every one after the first of a visit is a natural break. */
+function enter(go) { if (ad.played) adBreak(go); else go(); ad.played = true; }
+/** Tells the site whether somebody is actually playing right now. */
+function signal() { const now = !ad.on && screen === 'play' && !!run && !run.g.over && !$('.sheet'); if (now !== playing) { playing = now; if (now) platform.play(); else platform.stop(); } }
+/** Long endless games: once the level rises after 7 minutes without an ad, offer a breather. The ad waits for the player's click. */
+function breather() {
+  if (!platform.breakAfter || run?.kind === 'level' || !run || run.g.over || $('.sheet') || view.drag || !view.idle || performance.now() - ad.last < platform.breakAfter * 1000 || !(performance.now() - run.rose < 6000)) return;
+  run.rose = 0;
+  const c = el(`<div class="card"><h2>Level ${run.g.level} reached</h2><p style="margin:8px 0 18px">Take a breath. ${fmt(run.g.score)} points and counting.</p></div>`), go = () => { s.close(); adBreak(() => {}); }, s = sheet(c); s.esc = go; const b = btn('main', `${I.play} Keep going`, go); b.style.width = '100%'; c.append(b); b.focus({ preventScroll: true }); ad.last = performance.now();
+}
 addEventListener('pointerdown', () => audio.unlock(), { capture: true }); addEventListener('keydown', () => audio.unlock(), { capture: true });
 const btn = (cls, html, fn, label) => { const b = el(`<button class="btn ${cls}" ${label ? `aria-label="${label}"` : ''}>${html}</button>`); b.onclick = () => { click(); fn(); }; return b; };
 function setScreen(name, node) { screen = name; $$('.screen,.sheet,.hud', ui).forEach((n) => n.remove()); hintEl = null; document.body.dataset.s = name; if (node) ui.append(node); layout(); }
@@ -138,9 +165,12 @@ function levelCard(id) {
 }
 
 // ------------------------------------------------------------------ starting a run
-function startClassic(k, gem, over) { const g = new Game({ ...CLASSIC[k], gemRate: gem ? GEM_RATE : 0, ...over }); begin({ kind: 'classic', key: `classic-${k}${gem ? '-gem' : ''}`, label: `${CLASSIC[k].label}${gem ? ' gems' : ''}`, again: () => startClassic(k, gem) }, g, 'classic', 'classic'); return g; }
-function daily() { const d = today(); begin({ kind: 'daily', key: 'daily', label: 'Daily cube', date: d, again: daily }, new Game({ ...CLASSIC.medium, gemRate: 0.07, bombRate: 0.09 }, hashStr('slicr' + d)), 'classic', 'classic2'); }
-function startLevel(id) { const l = LEVELS[id - 1]; begin({ kind: 'level', id, l, key: 'level-' + id, label: l.name, again: () => startLevel(id) }, new Game(levelConfig(id), (Date.now() ^ (id * 7919)) >>> 0), WIDS[l.world], WIDS[l.world]); }
+function startClassic(k, gem, over) { let made; enter(() => { made = playClassic(k, gem, over); }); return made; }
+function playClassic(k, gem, over) { const g = new Game({ ...CLASSIC[k], gemRate: gem ? GEM_RATE : 0, ...over }); begin({ kind: 'classic', key: `classic-${k}${gem ? '-gem' : ''}`, label: `${CLASSIC[k].label}${gem ? ' gems' : ''}`, again: () => startClassic(k, gem) }, g, 'classic', 'classic'); return g; }
+function daily() { enter(playDaily); }
+function playDaily() { const d = today(); begin({ kind: 'daily', key: 'daily', label: 'Daily cube', date: d, again: daily }, new Game({ ...CLASSIC.medium, gemRate: 0.07, bombRate: 0.09 }, hashStr('slicr' + d)), 'classic', 'classic2'); }
+function startLevel(id) { enter(() => playLevel(id)); }
+function playLevel(id) { const l = LEVELS[id - 1]; begin({ kind: 'level', id, l, key: 'level-' + id, label: l.name, again: () => startLevel(id) }, new Game(levelConfig(id), (Date.now() ^ (id * 7919)) >>> 0), WIDS[l.world], WIDS[l.world]); }
 function begin(r, g, world, song) {
   run = { ...r, g, t: 0, best: r.kind === 'level' ? save.levels[r.id]?.score || 0 : best(r.key), dare: null, dareAt: 6, before: { ...g.stats } }; shown = 0; save.stats.games++;
   fx.later.length = 0; worlds.set(world); worlds.setPalette(0); audio.world = world; audio.play(song); audio.intensity = 0; if (audio.lp) audio.lp.frequency.value = 18000; view.silent = false; view.speed = 1; view.wholeT = 0; view.showT = 1; view.gapT = g.n > 5 ? 1.5 : 1.25; stage.auto = 0; stage.desatT = 0; stage.yaw = ((stage.yaw + Math.PI) % (Math.PI * 2)) - Math.PI; stage.tyaw = 0.3; stage.vyaw = 0; stage.pitch = 0.88;
@@ -221,10 +251,10 @@ function endRun(why) { const r = run, g = r.g; checkAch(); unhint(); refresh(); 
 function results({ win, stars = 0, rec, why, rank }) {
   const r = run, g = r.g, lvl = r.kind === 'level', c = el(`<div class="card res"><h2>${lvl ? (win ? r.l.name : 'So close!') : r.label}</h2>${lvl && win ? `<div class="stars">${I.star.repeat(3)}</div>` : lvl ? `<p style="margin:10px 0 4px">${why === 'moves' ? 'You ran out of pieces.' : 'Nothing fits any more.'} ${Object.entries(r.l.g).filter(([k, v]) => g.goalValue(k) < v).map(([k, v]) => `${fmt(v - g.goalValue(k))} ${{ layers: 'layers', gems: 'gems', ice: 'ice blocks', vines: 'vines', bubbles: 'bubbles', holes: 'black holes', bombs: 'bombs', magma: 'magma blocks', gears: 'gear blocks', gifts: 'presents', rockets: 'rockets', score: 'points', combo: 'combo steps' }[k]} to go.`).join(' ')}</p>` : ''}<div class="total">0</div>${rec ? '<div class="rec">New Record!</div>' : lvl ? '' : `<p>${rank >= 0 ? `Number ${rank + 1} on your board.` : ''} Best ${fmt(best(r.key))}</p>`}<div class="facts"><div><b>${g.stats.layers}</b>layers</div><div><b>${g.bestCombo}×</b>best combo</div><div><b>${g.moves}</b>pieces</div>${g.stats.gems ? `<div><b>${g.stats.gems}</b>gems</div>` : ''}${r.kind === 'daily' ? `<div><b>${save.daily.streak}</b>day streak</div>` : ''}</div><div class="acts"></div></div>`), s = sheet(c); s.classList.add('win');
   countUp($('.total', c), 0, g.score, 1100); const a = $('.acts', c), nx = r.id + 1, more = lvl && !!LEVELS[nx - 1] && (r.l.fest ? LEVELS[nx - 1].world === r.l.world : !LEVELS[nx - 1].fest); if (win && more) a.append(btn('main', `Next level ${I.next}`, () => { if (LEVELS[nx - 1].world !== r.l.world) { mapWorld = LEVELS[nx - 1].world; map(); } else { startLevel(nx); } })); a.append(btn(win && more ? '' : 'main', `${I.retry} ${win ? 'Replay' : 'Try again'}`, r.again), btn('', lvl ? `${I.map} Map` : `${I.home} Menu`, lvl ? () => map(r.l.world) : title)); $('button', a).focus({ preventScroll: true });
-  if (win) { $$('.stars svg', c).forEach((n, i) => { if (i < stars) setTimeout(() => { if (!n.isConnected) return; n.classList.add('on'); audio.star(i); stage.shake = 0.3; if (i === 2) confetti(140); }, 450 + i * 380); }); if (r.l.boss) { confetti(220); } }
-  if (rec) { confetti(260); setTimeout(() => { audio.fanfare(); confetti(160); }, 600); }
+  if (win) { $$('.stars svg', c).forEach((n, i) => { if (i < stars) setTimeout(() => { if (!n.isConnected) return; n.classList.add('on'); audio.star(i); stage.shake = 0.3; if (i === 2) confetti(140); }, 450 + i * 380); }); if (r.l.boss) { confetti(220); platform.happy(); } }
+  if (rec) { platform.happy(); confetti(260); setTimeout(() => { audio.fanfare(); confetti(160); }, 600); }
 }
-function pause() { if (screen !== 'play' || $('.sheet') || !run || run.g.over) return; view.drag && cancelDrag(); const c = el(`<div class="card"><h2>Paused</h2><p style="margin:6px 0 18px">${run.label}</p><div class="menu" style="width:100%;grid-template-columns:1fr"></div></div>`), s = sheet(c, () => s.close()), m = $('.menu', c); m.append(btn('main', `${I.play} Resume`, () => s.close()), btn('', `${I.retry} Restart`, () => run.again()), btn('', `${I.gear} Settings`, () => { s.close(); settings(true); }));
+function pause() { if (screen !== 'play' || $('.sheet') || !run || run.g.over) return; view.drag && cancelDrag(); const c = el(`<div class="card"><h2>Paused</h2><p style="margin:6px 0 18px">${run.label}</p><div class="menu" style="width:100%;grid-template-columns:1fr"></div></div>`), back = () => { s.close(); if (platform.resumeBreak) adBreak(() => {}); }, s = sheet(c, back), m = $('.menu', c); m.append(btn('main', `${I.play} Resume`, back), btn('', `${I.retry} Restart`, () => run.again()), btn('', `${I.gear} Settings`, () => { s.close(); settings(true); }));
   if (run.kind === 'level') m.append(btn('', `${I.map} Level map`, () => map(run.l.world))); else m.append(btn('', `${I.home} End run and save score`, () => { s.close(); run.g.concede(); endRun('stuck'); })); if (run.kind === 'level') m.append(btn('', `${I.home} Main menu`, title)); }
 
 // ------------------------------------------------------------------ input
@@ -254,10 +284,12 @@ function cancelDrag() { const d = view.drag; if (d) { view.drag = null; view.fit
 addEventListener('pointerup', (e) => { if (!ptr || ptr.carry || e.pointerId !== ptr.id) return; if (view.drag) { finishDrag(); return; } if (ptr.slot !== undefined && !blocked()) rotateSlot(ptr.slot); ptr = null; });
 addEventListener('pointercancel', cancelDrag); addEventListener('contextmenu', (e) => e.preventDefault()); addEventListener('blur', () => { if (view.drag) cancelDrag(); });
 function syncFits() { document.body.classList.toggle('drag', !!view.drag); $$('.seglay').forEach((s) => s.classList.toggle('fit', !!view.fits?.[+s.dataset.y])); }
-let wheelT = 0; addEventListener('wheel', (e) => { if (blocked() || Math.abs(e.deltaY) < 4) return; const n = performance.now(); if (n - wheelT < 90) return; wheelT = n; view.setActive(view.active + (e.deltaY < 0 ? 1 : -1)); }, { passive: true });
+let wheelT = 0; addEventListener('wheel', (e) => { if (!e.target.closest?.('.sheet,.worlds')) e.preventDefault(); if (blocked() || Math.abs(e.deltaY) < 4) return; const n = performance.now(); if (n - wheelT < 90) return; wheelT = n; view.setActive(view.active + (e.deltaY < 0 ? 1 : -1)); }, { passive: false });
 let mouse = { x: innerWidth / 2, y: innerHeight / 2 }; addEventListener('pointermove', (e) => { mouse = { x: e.clientX, y: e.clientY }; }, { capture: true });
 addEventListener('keydown', (e) => {
-  const sh = $$('.sheet').at(-1); if (e.key === 'Escape') { if (view.drag) cancelDrag(); else if (view.tool) { view.tool = null; unhint('tool'); refresh(); } else if (sh) sh.esc?.(); else if (screen === 'play') pause(); else if (screen === 'map') title(); return; }
+  if (ad.on) { e.preventDefault(); return; } const sh = $$('.sheet').at(-1), k0 = e.key.toLowerCase(); if (e.key === 'Escape') { if (view.drag) cancelDrag(); else if (view.tool) { view.tool = null; unhint('tool'); refresh(); } else if (sh) sh.esc?.(); else if (screen === 'play') pause(); else if (screen === 'map') title(); return; }
+  if (k0 === 'p') { if (sh) { if ($('h2', sh)?.textContent === 'Paused') sh.esc(); } else pause(); return; }
+  if (/^(Arrow| $)/.test(e.key) && !e.target.closest?.('input,button')) e.preventDefault(); // the page around the game must not scroll
   if (blocked() || e.repeat && !/Arrow/.test(e.key)) return; const k = e.key.toLowerCase();
   if (k === 'arrowup' || k === 'w') { view.setActive(view.active + 1); e.preventDefault(); } else if (k === 'arrowdown' || k === 's') { view.setActive(view.active - 1); e.preventDefault(); } else if (k === 'q' || k === 'arrowleft') stage.tyaw = (stage.tyaw ?? stage.yaw) - Math.PI / 2; else if (k === 'e' || k === 'arrowright') stage.tyaw = (stage.tyaw ?? stage.yaw) + Math.PI / 2;
   else if (/^[rfg]$/.test(k) || (k === ' ' && e.target === document.body)) { const how = { f: 'tip', g: 'roll' }[k]; if (view.drag) view.rotateDrag(how); else if (view.hoverSlot >= 0) rotateSlot(view.hoverSlot, how); e.preventDefault(); } else if (/^[1-3]$/.test(k)) { if (view.drag) cancelDrag(); if (view.startDrag(+k - 1, mouse.x, mouse.y, false)) { ptr = { carry: true }; syncFits(); } } else if (k === 'z') power('hammer'); else if (k === 'x') power('prism'); else if (k === 'c') power('swap');
@@ -276,15 +308,16 @@ stage.onresize = () => { layout(); if (screen === 'map') drawPath(); };
 let last = performance.now(), frames = 0, pausedNow = false;
 function frame(now) {
   requestAnimationFrame(frame); const ms = now - last; last = now; const dt = Math.min(0.05, ms / 1000); frames++;
+  if (ad.on) return; // nothing to draw behind an ad
   try {
-    pausedNow = screen === 'play' && !!$('.sheet .card') && !run?.g.over; attractTick(dt); stage.updateCamera(dt); worlds.update(dt, audio.beat()); view.update(dt); fx.update(dt); stage.render(dt); stage.adapt(ms);
-    if (screen === 'play' && run && run.q !== quarter()) drawMini(); devTick();
+    signal(); breather(); pausedNow = screen === 'play' && !!$('.sheet .card') && !run?.g.over; attractTick(dt); stage.updateCamera(dt); worlds.update(dt, audio.beat()); view.update(dt); fx.update(dt); stage.render(dt); stage.adapt(ms);
+    if (screen === 'play' && run && run.q !== quarter()) drawMini(); devTick?.();
     const th = $('.thumb'); if (th && run) { const a = $$('.seglay'), h = run.g.h, top = a[0].offsetTop, gap = h > 1 ? a[1].offsetTop - top : 0; th.style.transform = `translateY(${top - 8 + (h - 1 - view.af) * gap}px)`; const s = $('.slider'); if (s.ariaValueNow !== String(view.active + 1)) s.setAttribute('aria-valuenow', view.active + 1); }
     document.documentElement.style.setProperty('--acc', THEMES[worlds.id].accent);
   } catch (e) { if (!frame.err) { frame.err = e; console.error(e); } }
 }
-title();
-Promise.all([document.fonts?.ready, new Promise((r) => setTimeout(r, 350))]).then(() => { loading.classList.add('off'); setTimeout(() => loading.remove(), 700); layout(); window.SLICR.ready = true; });
-window.SLICR = { ready: false, stage, view, worlds, audio, fx, save, persist, title, map, startLevel, startClassic, daily, LEVELS, SONGS, Game, bestMove, refresh, get run() { return run; }, get screen() { return screen; }, get frames() { return frames; }, confetti, results, applySettings, hint: (t) => hint(t, 'dev'), WORLDS, CLASSIC, botMove };
-const { dev, tick: devTick } = makeDev(window.SLICR); window.dev = dev;
+if (platform.startInGame && !Object.keys(save.levels).length && !Object.keys(save.boards).length) startLevel(1); else title(); // portals want new players in the game at once
+Promise.all([document.fonts?.ready, new Promise((r) => setTimeout(r, 350))]).then(() => { loading.classList.add('off'); setTimeout(() => loading.remove(), 700); layout(); S.ready = true; platform.loaded(); });
+const S = { ready: false, platform, ad, stage, view, blocks, worlds, audio, fx, save, persist, title, map, startLevel, startClassic, daily, LEVELS, SONGS, Game, bestMove, refresh, get run() { return run; }, get screen() { return screen; }, get frames() { return frames; }, confetti, results, applySettings, hint: (t) => hint(t, 'dev'), WORLDS, CLASSIC, botMove };
+let devTick = null; if (devOn) { window.SLICR = S; const d = makeDev(S); window.dev = d.dev; devTick = d.tick; }
 requestAnimationFrame((t) => { last = t; frame(t); });

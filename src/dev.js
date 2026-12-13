@@ -1,4 +1,4 @@
-// Developer commands: type them in the browser console as dev.name(), or press ` (backtick) for the on-screen box.
+// Developer commands: only with ?dev in the address. Type them in the browser console as dev.name(), or press ` (backtick) for the on-screen box.
 // Nothing here touches saved progress: a game you cheat in is not scored, and lock() turns unlock() off again.
 import { $, el } from './ui.js';
 import { save, persist, SKINS } from './save.js';

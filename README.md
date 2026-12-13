@@ -24,9 +24,7 @@ In the endless modes a **lifeline** turns up two or three times a game: just bef
 | Change layer | layer bar or scroll wheel | `↑` `↓` |
 | Look around the cube | drag empty space | `Q` `E` |
 | Power-ups | buttons on the left | `Z` `X` `C` |
-
-## Developer commands
-Press `` ` `` in the game for a command box, or type `dev.help()` in the browser console. Handy ones: `dev.gallery()` shows every block style side by side, `dev.blocks()` shows every special block, `dev.style('neon')` puts one on, `dev.tour()` cycles through them, `dev.unlock()` opens everything and `dev.lock()` undoes it. Games you cheat in are not scored.
+| Pause | button at the top | `P` |
 
 ## Development
 ```
@@ -40,3 +38,11 @@ GPU=1 npm run shots -- title classic l30 clear --tag review
 - `src/core/`: the rules, with no DOM or rendering. Every turn returns a list of steps.
 - `src/render/`: Three.js. `blocks.js` is the ray-cast glass shader, `stage.js` has the water simulation and post effects, `view.js` plays the steps back.
 - `src/dsp.js`, `src/songs.js`, `src/audio.js`: every sound and all ten songs are synthesized on load; there are no audio files.
+
+## Game portals
+Work on `main` only. The `crazygames` and `poki` branches hold the same code with a different `platform.json`, and GitHub merges every tested push to `main` into them by itself. Each run keeps the finished builds as the artifacts `slicr-crazygames` and `slicr-poki`.
+
+- `src/platform/`: one small file per site with its SDK calls (ads, saves, mute, gameplay signals). Nothing else in the game knows which site it is on.
+- `node tests/portal.mjs crazygames` (or `poki`) builds for that site and checks it against the site's rules with a stand-in SDK. The folder to upload is `portal/<site>`.
+- `node tools/media.mjs` films the covers and preview videos into `media/`.
+- `node tools/bench.mjs` measures the frame cost of every scene.

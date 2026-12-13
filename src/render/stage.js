@@ -35,10 +35,14 @@ class Water {
 const FINAL = {
   uniforms: {
     tDiffuse: { value: null }, tWater: { value: null }, uWater: { value: 0 }, uTime: { value: 0 }, uAsp: { value: 1 }, uCA: { value: 0 }, uFlash: { value: new THREE.Vector4(1, 1, 1, 0) },
-    uShock: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uVig: { value: 0.4 }, uDesat: { value: 0 }, uSurge: { value: 0 }, uExp: { value: 1 },
+    uShock: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uVig: { value: 0.4 }, uDesat: { value: 0 }, uSurge: { value: 0 }, uExp: { value: 1 }, uPx: { value: new THREE.Vector2() },
   },
   vertexShader: FS,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse,tWater; uniform float uWater,uTime,uAsp,uCA,uVig,uDesat,uSurge,uExp; uniform vec4 uFlash; uniform vec4 uShock[4];
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse,tWater; uniform float uWater,uTime,uAsp,uCA,uVig,uDesat,uSurge,uExp; uniform vec4 uFlash; uniform vec4 uShock[4]; uniform vec2 uPx;
+  float lu(vec3 c){ float l=dot(c,vec3(.3,.59,.11)); return l/(1.+l); }
+  // edge smoothing (FXAA): blends along an edge where brightness jumps
+  vec3 smoothed(vec2 p){ vec3 m=texture2D(tDiffuse,p).rgb; if(uPx.x<=0.) return m; float nw=lu(texture2D(tDiffuse,p-uPx).rgb),ne=lu(texture2D(tDiffuse,p+vec2(uPx.x,-uPx.y)).rgb),sw=lu(texture2D(tDiffuse,p+vec2(-uPx.x,uPx.y)).rgb),se=lu(texture2D(tDiffuse,p+uPx).rgb),l=lu(m); float lo=min(l,min(min(nw,ne),min(sw,se))),hi=max(l,max(max(nw,ne),max(sw,se))); if(hi-lo<max(.025,hi*.10)) return m;
+    vec2 d=vec2((sw+se)-(nw+ne),(nw+sw)-(ne+se)); d=clamp(d/(min(abs(d.x),abs(d.y))+max((nw+ne+sw+se)*.03125,.0078)),-8.,8.)*uPx; vec3 a=.5*(texture2D(tDiffuse,p-d/6.).rgb+texture2D(tDiffuse,p+d/6.).rgb),b=a*.5+.25*(texture2D(tDiffuse,p-d*.5).rgb+texture2D(tDiffuse,p+d*.5).rgb); float lb=lu(b); return lb<lo||lb>hi?a:b; }
   vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
   float hh(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
   void main(){ vec2 uv=vUv; vec2 asp=vec2(uAsp,1.); float spec=0.; float ca=uCA;
@@ -46,7 +50,7 @@ const FINAL = {
       uv+=g*.030*uWater; spec=clamp(dot(g,normalize(vec2(-.5,.8)))*1.4,-.15,.8)*uWater;
       uv+=vec2(sin(vUv.y*9.+uTime*1.1)+.5*sin(vUv.y*21.-uTime*1.7),cos(vUv.x*8.+uTime*.9))*.0011*uWater; }
     for(int i=0;i<4;i++){ vec4 s=uShock[i]; if(s.w<=0.) continue; vec2 q=(vUv-s.xy)*asp; float L=length(q); float k=(L-s.z)/.07; float f=exp(-k*k)*s.w; uv-=q/max(L,.001)/asp*f*.035; ca+=f*.006; }
-    vec2 cd=(uv-.5)*ca; vec3 c=vec3(texture2D(tDiffuse,uv+cd).r,texture2D(tDiffuse,uv).g,texture2D(tDiffuse,uv-cd).b);
+    vec2 cd=(uv-.5)*ca; vec3 c=smoothed(uv); if(ca>.0004) c.rb=vec2(texture2D(tDiffuse,uv+cd).r,texture2D(tDiffuse,uv-cd).b);
     c=spec>0.?c+spec*vec3(.35,.75,.8)*.45:c*(1.+spec*2.2);
     vec2 v=(vUv-.5); float vg=dot(v,v)*2.; c*=1.-uVig*vg*1.15;
     if(uSurge>.01){ float e=smoothstep(.42,1.,vg); float a=atan(v.y,v.x)+uTime*.8; vec3 rb=mix(vec3(1.,.62,.12),vec3(.15,.7,1.),.5+.5*sin(a*2.)); c+=rb*e*uSurge*.22; }
@@ -54,6 +58,11 @@ const FINAL = {
     c=aces(c*uExp); float g=dot(c,vec3(.3,.59,.11)); c=mix(c,vec3(g)*vec3(.72,.8,.95),uDesat);
     c=pow(c,vec3(1./2.2)); c+=(hh(vUv*917.+fract(uTime))-.5)*.011; gl_FragColor=vec4(c,1.); }`,
 };
+
+// Graphics tiers, best first: share of full resolution, edge smoothing samples, glow resolution, backdrop resolution, backdrop drawn every n-th frame.
+// Multisampling is more than half of the frame on weak chips, so from the second tier on a filter in the final pass smooths edges instead.
+const TIERS = [[1, 4, 0.5, 0.6, 1], [1, 0, 0.5, 0.55, 2], [0.85, 0, 0.45, 0.5, 2], [0.7, 0, 0.45, 0.5, 2], [0.55, 0, 0.4, 0.5, 3]];
+const MAX_PIXELS = 3.2e6; // beyond about 2200 x 1440 nobody sees the difference, but the graphics chip does
 
 export class Stage {
   constructor(canvas) {
@@ -80,22 +89,29 @@ export class Stage {
 
     this.yaw = 0.3; this.pitch = 0.86; this.vyaw = 0; this.tyaw = null; this.dist = 16; this.target = new THREE.Vector3(0, 2, 0);
     this.shake = 0; this.kick = 0; this.shocks = []; this.flash = 0; this.flashCol = new THREE.Color(); this.ca = 0; this.desat = 0; this.desatT = 0; this.waterAmt = 0; this.time = 0; this.energy = 0; this.auto = 0;
-    this.quality = 1; this.maxPR = Math.min(window.devicePixelRatio || 1, 2); this.ft = 16; this.slow = 0; this.rect = null; this.box = { n: 4, h: 4 };
+    this.tier = 0; this.maxPR = Math.min(window.devicePixelRatio || 1, 2); this.ft = 16; this.slow = 0; this.good = 0; this.tries = 0; this.tick = 0; this.ontier = null; this.rect = null; this.box = { n: 4, h: 4 };
     this.resize(); window.addEventListener('resize', () => this.resize());
   }
   resize() {
-    const w = this.w = innerWidth, h = this.h = innerHeight, pr = Math.max(0.55, this.maxPR * this.quality);
+    const w = this.w = innerWidth, h = this.h = innerHeight, [q, samples, glow, back] = TIERS[this.tier], pr = Math.max(0.5, Math.min(this.maxPR, Math.sqrt(MAX_PIXELS / (w * h))) * q);
     this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(pr); this.composer.setSize(w, h);
-    const bw = Math.round(w * pr * 0.6), bh = Math.round(h * pr * 0.6); for (const t of this.bgRT) t.setSize(bw, bh);
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) if (t.samples !== samples) { t.samples = samples; t.dispose(); }
+    this.composer.setPixelRatio(pr); this.composer.setSize(w, h); this.bloom.setSize(w * pr * glow, h * pr * glow); this.tick = 0; this.fu.uPx.value.set(samples ? 0 : 1 / (w * pr), samples ? 0 : 1 / (h * pr));
+    const bw = Math.round(w * pr * back), bh = Math.round(h * pr * back); for (const t of this.bgRT) t.setSize(bw, bh);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fu.uAsp.value = w / h; this.onresize?.();
   }
   /** Drops resolution when frames run long, and recovers carefully. */
   adapt(ms) {
-    this.ft += (ms - this.ft) * 0.04;
-    this.slow = this.ft > 24 ? this.slow + 1 : Math.max(0, this.slow - 1);
-    if (this.slow > 90 && this.quality > 0.5 && !this.lockQuality) { this.quality *= 0.82; this.slow = 0; this.ft = 16; this.resize(); }
+    if (this.lockQuality || ms > 250) return; // a hitch (tab switch, ad, loading) says nothing about the graphics chip
+    this.ft += (ms - this.ft) * 0.06;
+    if (this.ft > 21) { this.slow++; this.good = 0; } else { this.slow = Math.max(0, this.slow - 2); this.good = this.ft < 17.6 ? this.good + 1 : 0; }
+    if (this.slow > 45 && this.tier < TIERS.length - 1) {
+      // some devices are held at 30 fps to save power: if two steps down changed nothing, go back up and leave it
+      if (this.drop && this.tier - this.drop.tier >= 2 && this.ft > this.drop.ft * 0.93) { this.setTier(this.drop.tier); this.lockQuality = true; return; }
+      this.drop ||= { tier: this.tier, ft: this.ft }; this.setTier(this.tier + 1);
+    } else if (this.good > 900 && this.tier > 0 && this.tries < 2) { this.tries++; this.drop = null; this.setTier(this.tier - 1); } // 15 smooth seconds: try one step up
   }
+  setTier(n) { this.tier = Math.max(0, Math.min(TIERS.length - 1, n | 0)); this.slow = this.good = 0; this.ft = 16; this.resize(); this.ontier?.(this.tier); }
   setBackground(mat, instant) {
     if (this.bgMats[1] === mat) return;
     this.bgMats[0] = this.bgMats[1]; this.bgMats[1] = mat; this.bgMix = instant || !this.bgMats[0] ? 1 : 0;
@@ -138,7 +154,9 @@ export class Stage {
     const t = this.time += dt, u = this.fu; this.shared.uTime.value = t;
     for (const m of this.bgMats) if (m) { m.uniforms.uTime.value = t; m.uniforms.uAsp.value = this.w / this.h; m.uniforms.uYaw.value = this.yaw; m.uniforms.uPitch.value = this.pitch; m.uniforms.uEnergy.value = this.energy; }
     if (this.bgMix < 1) this.bgMix = Math.min(1, this.bgMix + dt / 1.1);
-    for (const i of [0, 1]) if (this.bgMats[i] && (i || this.bgMix < 1)) { this.bgQuad.material = this.bgMats[i]; this.renderer.setRenderTarget(this.bgRT[i]); this.renderer.render(this.bgScene, this.ncam); }
+    // weaker tiers reuse the last backdrop for a frame or two, except while the view turns or the world changes
+    const every = TIERS[this.tier][4], still = Math.abs(this.yaw - (this._by ?? 9)) < 0.004 && this._bm === this.bgMats[1] && this.bgMix >= 1, draw = this.tick++ % every === 0 || !still; if (draw) { this._by = this.yaw; this._bm = this.bgMats[1]; }
+    for (const i of [0, 1]) if (draw && this.bgMats[i] && (i || this.bgMix < 1)) { this.bgQuad.material = this.bgMats[i]; this.renderer.setRenderTarget(this.bgRT[i]); this.renderer.render(this.bgScene, this.ncam); }
     this.renderer.setRenderTarget(null);
     const bu = this.bg.material.uniforms; bu.a.value = this.bgRT[0].texture; bu.b.value = this.bgRT[1].texture; bu.k.value = this.bgMix;
     if (this.waterAmt > 0.01) { this.water.step(dt, this.w / this.h); u.tWater.value = this.water.a.texture; }

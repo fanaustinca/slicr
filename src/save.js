@@ -1,9 +1,10 @@
+import platform from './platform/index.js';
 import { LEVELS, WORLDS, seasonLeft } from './core/levels.js';
 const KEY = 'slicr.v1', RULES = 2; // RULES goes up when scores stop being comparable
-const blank = () => ({ boards: {}, levels: {}, seen: {}, ach: {}, stats: { layers: 0, gems: 0, games: 0, bestCombo: 0, perfect: 0, bombs: 0, holes: 0, vines: 0, bubbles: 0, ice: 0, magma: 0, gears: 0, gifts: 0, rockets: 0, lifelines: 0, multi: 0, surges: 0, dares: 0, pieces: 0 }, skin: 0, daily: { last: '', streak: 0 }, set: { music: 0.7, sfx: 0.9, motion: true, auto: true }, world: 0, dev: false, rules: RULES, oldBest: {} });
+const blank = () => ({ boards: {}, levels: {}, seen: {}, ach: {}, stats: { layers: 0, gems: 0, games: 0, bestCombo: 0, perfect: 0, bombs: 0, holes: 0, vines: 0, bubbles: 0, ice: 0, magma: 0, gears: 0, gifts: 0, rockets: 0, lifelines: 0, multi: 0, surges: 0, dares: 0, pieces: 0 }, skin: 0, daily: { last: '', streak: 0 }, set: { music: 0.7, sfx: 0.9, motion: true, auto: true }, world: 0, dev: false, rules: RULES, oldBest: {}, tier: 0 });
 export const save = blank();
-try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) for (const k in save) if (s[k] !== undefined) save[k] = save[k] && typeof save[k] === 'object' ? { ...save[k], ...s[k] } : s[k]; if (s && s.rules !== RULES) { for (const k in save.boards) save.oldBest[k] = Math.max(save.oldBest[k] || 0, save.boards[k]?.[0]?.score || 0); save.boards = {}; save.rules = RULES; } } catch { /* private mode: play on without saving */ }
-export function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* ignore */ } }
+try { const s = JSON.parse(platform.get(KEY) || 'null'); if (s) for (const k in save) if (s[k] !== undefined) save[k] = save[k] && typeof save[k] === 'object' ? { ...save[k], ...s[k] } : s[k]; if (s && s.rules !== RULES) { for (const k in save.boards) save.oldBest[k] = Math.max(save.oldBest[k] || 0, save.boards[k]?.[0]?.score || 0); save.boards = {}; save.rules = RULES; } } catch { /* private mode: play on without saving */ }
+export function persist() { try { platform.set(KEY, JSON.stringify(save)); } catch { /* ignore */ } }
 export function wipe() { const b = blank(); for (const k in b) save[k] = b[k]; persist(); }
 /** Adds a score to a board (top 5). Returns {rank, record}. */
 export function addScore(board, score, extra = {}) {

@@ -104,5 +104,8 @@ await test('scores from the old endless rules are kept apart', async () => {
   await page.evaluateOnNewDocument((v) => { if (!sessionStorage.old) { sessionStorage.old = 1; localStorage.setItem('slicr.v1', v); } }, r); await page.reload(); await until(() => window.SLICR?.ready);
   const q = await page.evaluate(() => [SLICR.save.oldBest['classic-beginner'], Object.keys(SLICR.save.boards).length]); assert(q[0] === 78000000 && q[1] === 0, JSON.stringify(q));
 });
+await test('developer commands are hidden from players', async () => {
+  const p = await b.newPage(); await p.goto(url); await p.waitForSelector('.title .menu'); await new Promise((r) => setTimeout(r, 800)); await p.keyboard.press('`'); const q = await p.evaluate(() => [typeof window.dev, typeof window.SLICR, !!document.querySelector('.devbox')]); await p.close(); await page.bringToFront(); assert(q.join() === 'undefined,undefined,false', q.join());
+});
 await test('no console errors during the whole run', async () => assert(!errors.length, errors.join('\n')));
 await b.close(); srv.close(); process.exit(summary() ? 1 : 0);

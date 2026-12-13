@@ -28,7 +28,7 @@ export class AudioEngine {
     const c = this.ctx = new AC({ latencyHint: 'interactive', sampleRate: SR });
     const g = (v, to) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -8; lim.ratio.value = 8; lim.attack.value = 0.003; lim.release.value = 0.16; lim.connect(c.destination);
-    this.master = g(0.85, lim); this.sfxBus = g(this.vol.sfx, this.master); this.musicBus = g(this.vol.music, this.master);
+    this.master = g(this.quiet?.size ? 0 : 0.85, lim); this.sfxBus = g(this.vol.sfx, this.master); this.musicBus = g(this.vol.music, this.master);
     this.duck = g(1, this.musicBus); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 18000; this.lp.Q.value = 0.6; this.lp.connect(this.duck);
     const cv = c.createConvolver(), [l, r] = impulse(), ib = c.createBuffer(2, l.length, SR); ib.copyToChannel(l, 0); ib.copyToChannel(r, 1); cv.buffer = ib;
     this.verb = c.createGain(); this.verb.gain.value = 1; this.verb.connect(cv); cv.connect(g(0.9, this.master));
@@ -37,6 +37,8 @@ export class AudioEngine {
     this.timer = setInterval(() => this.schedule(), 40);
     document.addEventListener('visibilitychange', () => { if (document.hidden) c.suspend(); else c.resume(); });
   }
+  /** Silence for a reason (an ad, the site's mute switch). Sound comes back when no reason is left. */
+  hush(why, on) { this.quiet ||= new Set(); if (on) this.quiet.add(why); else this.quiet.delete(why); if (this.ctx) this.master.gain.value = this.quiet.size ? 0 : 0.85; }
   setVol(kind, v) { this.vol[kind] = v; if (!this.ctx) return; const t = this.ctx.currentTime; if (kind === 'music') { this.musicBus.gain.setTargetAtTime(v, t, 0.05); this.mverb.gain.setTargetAtTime(v * 0.6, t, 0.05); } else this.sfxBus.gain.setTargetAtTime(v, t, 0.05); }
 
   voice(key, { gain = 1, rate = 1, pan = 0, at = 0, out = this.sfxBus, send = 0, sendTo = this.verb, stop = 0 } = {}) {

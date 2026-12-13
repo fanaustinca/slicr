@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-export const root = path.join(here, '..', 'dist');
+export const root = path.resolve(here, '..', process.env.DIST || 'dist');
 export const shots = path.join(here, 'screenshots');
 fs.mkdirSync(shots, { recursive: true });
 
@@ -62,7 +62,7 @@ export async function openPage(browser, url, { width = 1280, height = 720 } = {}
   page.on('console', (m) => { const t = m.text(); logs.push(`[${m.type()}] ${t}`); if (m.type() === 'error') errors.push(t); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.setDefaultTimeout(+process.env.PTIMEOUT || 240000);
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto(url + (url.includes('?') ? '' : '?dev'), { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.bringToFront();
   await page.waitForFunction(() => window.SLICR && window.SLICR.ready, { timeout: 120000 });
   return { page, logs, errors };
