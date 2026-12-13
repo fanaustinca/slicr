@@ -24,6 +24,8 @@ const ui = $('#ui'); const loading = el('<div class="load"><i></i></div>'); docu
 const stage = new Stage($('#gl')); { const pm = new THREE.PMREMGenerator(stage.renderer); stage.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; stage.scene.environmentIntensity = 0.35; }
 const audio = new AudioEngine(); audio.vol = { music: save.set.music, sfx: save.set.sfx };
 const blocks = new Blocks(stage.scene, stage.shared), extras = new Extras(stage.scene, stage.shared), fx = new Fx(stage.scene, stage.shared), worlds = new Worlds(stage, fx);
+// a phone whose graphics driver refuses the full block shader still gets blocks, just simpler ones
+stage.renderer.debug.onShaderError = (gl, program, vs, fs) => { if (!blocks.simplify(gl.getShaderSource(fs))) console.error("Shader Error", gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs), gl.getProgramInfoLog(program)); };
 const WIDS = WORLDS.map((w) => w.id);
 
 // ------------------------------------------------------------------ HUD callbacks from the board view
