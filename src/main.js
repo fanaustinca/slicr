@@ -41,7 +41,7 @@ const hud = {
     if (s.combo >= 5 || n > 1 || s.perfect) confetti(50 + Math.min(120, s.combo * 10));
     st.multi = Math.max(st.multi, n);
     // the points never sit on top of the banner's words (the banner animates, so measure its place in the layout)
-    const b = $('.banner'), q = $$('.pop.points').at(-1); if (b && q) q.style.top = Math.max(parseFloat(q.style.top) || 0, b.offsetTop + b.offsetHeight + q.offsetHeight / 2 + 6) + 'px';
+    const b = $('.banner'), q = $$('.pop.points').at(-1); if (b && q) { q.style.setProperty('--rise', '26px'); q.style.top = Math.max(parseFloat(q.style.top) || 0, b.offsetTop + b.offsetHeight + q.offsetHeight / 2 + 6) + 'px'; } // and it sinks away instead of rising into them
   },
   gift(k) { if (k !== 'points' && k !== 'surge') gain(k); refresh(); },
   step(s) {
