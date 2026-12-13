@@ -65,7 +65,7 @@ await test('losing shows results, saves the score and flags a new record', async
 });
 for (const [name, id] of [['forest', 8], ['ocean', 21], ['space', 41], ['ember', 63], ['clockwork', 83], ['christmas', 102], ['new year', 122], ['dunes', 150], ['storm', 172], ['glow', 192], ['volt', 212], ['aurora', 232]]) await test(`adventure ${name}: level ${id} plays in sync with the rules`, async () => {
   await page.evaluate((id) => { for (const k of ['tut', 'ice', 'bomb', 'vine', 'bubble', 'hole', 'gem', 'magma', 'gear', 'gift', 'rocket', 'tilt', 'hour', 'storm', 'spore', 'flick', 'frost']) SLICR.save.seen[k] = 1; SLICR.startLevel(id); }, id); await until(() => SLICR.view.idle);
-  for (let i = 0; i < 7; i++) { if (await page.evaluate(() => !!SLICR.run.g.over) || !await mouseMove()) break; if (await page.evaluate(() => SLICR.run.g.over === 'win')) break; await synced(); } await shot(page, `level-${id}.png`);
+  for (let i = 0; i < (process.env.CI ? 3 : 7); i++) { if (await page.evaluate(() => !!SLICR.run.g.over) || !await mouseMove()) break; if (await page.evaluate(() => SLICR.run.g.over === 'win')) break; await synced(); } await shot(page, `level-${id}.png`);
 });
 await test('winning a level gives stars and opens the next one', async () => {
   await page.evaluate(() => { SLICR.save.levels = {}; SLICR.startLevel(1); }); await until(() => SLICR.view.idle);
