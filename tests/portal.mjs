@@ -16,9 +16,11 @@ const srv = await serve(), url = `http://127.0.0.1:${srv.address().port}/`, b = 
 async function open(sdk = MOCK, prep = () => {}) {
   const ctx = await b.createBrowserContext(), outside = [];
   const { page, errors } = await openPage({ newPage: async () => { const p = await ctx.newPage(); await prep(p); await p.setRequestInterception(true); p.on('request', (r) => { if (r.url().startsWith(url) || r.url().startsWith('data:') || r.url().startsWith('blob:')) return r.continue(); outside.push(r.url()); return sdk ? r.respond({ contentType: 'text/javascript', body: sdk }) : r.abort(); }); return p; } }, url, { width: 907, height: 510 });
-  const until = (f, ...a) => page.waitForFunction(f, { timeout: 60000 }, ...a), calls = () => page.evaluate(() => window.calls.splice(0)); return { page, errors, until, calls, outside };
+  const until = (f, ...a) => page.waitForFunction(f, { timeout: 60000 }, ...a), calls = () => page.evaluate(() => window.calls.splice(0)); return { page, errors, until, calls, outside, close: () => ctx.close() };
 }
 const { page, errors, until, calls, outside } = await open();
+/** Stops the first page from drawing while another one is tested: without a GPU they would starve each other. */
+const hold = (on) => page.evaluate((on) => { SLICR.ad.on = on; }, on);
 
 await test('the game opens on the main menu, loading is reported, and a new player is one click from playing', async () => {
   await until(() => SLICR.ready); await wait(700); let c = await calls(); assert(await page.evaluate(() => SLICR.screen === 'title' && document.querySelector('.menu .btn').textContent.trim() === 'Classic'), 'not the menu');
@@ -75,10 +77,10 @@ await test('keys never scroll the page around the game', async () => {
   for (const k of ['Space', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight']) await page.keyboard.press(k); const r = await page.evaluate(() => { const v = [scrollY, kept.every(Boolean)]; document.querySelector('#tall').remove(); document.documentElement.style.overflow = document.body.style.overflow = ''; return v; }); assert(r.join() === '0,true', r.join());
 });
 await test('incognito with storage blocked: the game still runs, without cookies', async () => {
-  const o = await open(MOCK, (p) => p.evaluateOnNewDocument(() => { Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } }); })); await o.until(() => SLICR.ready); await o.page.evaluate(() => { SLICR.startLevel(1); SLICR.persist(); }); await o.until(() => SLICR.screen === 'play'); assert(!o.errors.length, o.errors.join()); assert(await o.page.evaluate(() => document.cookie === ''));
-});
+  await hold(true); const o = await open(MOCK, (p) => p.evaluateOnNewDocument(() => { Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } }); })); await o.until(() => SLICR.ready); await o.page.evaluate(() => { SLICR.startLevel(1); SLICR.persist(); }); await o.until(() => SLICR.screen === 'play'); assert(!o.errors.length, o.errors.join()); assert(await o.page.evaluate(() => document.cookie === ''));
+  await o.close(); await hold(false); });
 await test('phone: fits upright and sideways, and a finger can place a piece', async () => {
-  const o = await open(MOCK, (p) => p.emulate({ viewport: { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36' })); await o.page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true }); await wait(1500); // switching to a touch screen reloads the page
+  await hold(true); const o = await open(MOCK, (p) => p.emulate({ viewport: { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36' })); await o.page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true }); await wait(1500); // switching to a touch screen reloads the page
   await o.until(() => window.SLICR?.ready && SLICR.screen === 'title'); const b1 = await o.page.evaluate(() => { const r = document.querySelector('.menu .btn.main').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await o.page.touchscreen.tap(...b1);
   await o.until(() => SLICR.screen === 'play' && SLICR.run.key === 'classic-beginner' && SLICR.view.idle);
   for (const [width, height] of [[844, 390], [390, 844]]) { await o.page.setViewport({ width, height, deviceScaleFactor: 1, isMobile: true, hasTouch: true }); await wait(400); const bad = await o.page.evaluate(() => ['.tl', '.sc', '.left', '.slider', '.tray'].filter((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1; })); assert(!bad.length, `${width}: ${bad}`); }
@@ -86,8 +88,8 @@ await test('phone: fits upright and sideways, and a finger can place a piece', a
   const m = await o.page.evaluate(() => { const g = SLICR.run.g, m = SLICR.bestMove(g); for (const ax of m.ops) g.rotate(m.slot, ax); SLICR.view.autoLayer = false; SLICR.view.setActive(m.y); const r = document.querySelectorAll('.slot')[m.slot].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await wait(900); const t = await o.page.touchscreen.touchStart(m.x, m.y); let at = [m.x, m.y]; for (let i = 0; i < 45 && !(await o.page.evaluate(() => SLICR.view.drag?.target?.ok)); i++) { at = [m.x + (195 - m.x) * Math.min(1, i / 8) + Math.sin(i) * i * 2, m.y - i * 12]; await t.move(...at); await wait(30); }
   await t.end(); await wait(500); assert(await o.page.evaluate(() => SLICR.run.g.moves === 1), 'the piece was not placed'); await o.page.screenshot({ path: `tests/screenshots/portal-phone-${site}.png` });
-});
-await test('if the SDK is blocked the game still runs', async () => { const o = await open(null); await o.until(() => SLICR.ready); await o.page.evaluate(() => SLICR.startLevel(2)); await o.until(() => SLICR.run?.id === 2 && !SLICR.ad.on); assert(!o.errors.some((e) => !/ERR_FAILED|Failed to load/.test(e)), o.errors.join()); });
+  await o.close(); await hold(false); });
+await test('if the SDK is blocked the game still runs', async () => { await hold(true); const o = await open(null); await o.until(() => SLICR.ready); await o.page.evaluate(() => SLICR.startLevel(2)); await o.until(() => SLICR.run?.id === 2 && !SLICR.ad.on); assert(!o.errors.some((e) => !/ERR_FAILED|Failed to load/.test(e)), o.errors.join());  await o.close(); await hold(false); });
 await test('the build to upload has no developer tools, only relative paths, and is small', async () => {
   const d = path.resolve(root, '..', site), files = fs.readdirSync(d, { recursive: true }).filter((f) => fs.statSync(path.join(d, f)).isFile()), js = files.filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(d, f), 'utf8')).join(''), html = fs.readFileSync(path.join(d, 'index.html'), 'utf8');
   assert(!/window\.SLICR|window\.dev\b|devbox/.test(js), 'dev tools inside'); assert(!/(src|href)="\//.test(html), 'absolute path'); const mb = files.reduce((n, f) => n + fs.statSync(path.join(d, f)).size, 0) / 1e6; assert(mb < 5, mb + ' MB'); console.log(`    ${files.length} files, ${mb.toFixed(2)} MB`);
