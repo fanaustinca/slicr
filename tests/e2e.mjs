@@ -60,8 +60,8 @@ await test('losing shows results, saves the score and flags a new record', async
   const score = await page.evaluate(() => { const g = SLICR.run.g; g.powers = { hammer: 0, prism: 0, swap: 0 }; g.over = null; return g.score; }); await page.keyboard.press('Escape'); await clickText('End run'); await page.waitForSelector('.res .rec', { timeout: 60000 });
   assert(await page.evaluate((s) => SLICR.save.boards['classic-beginner'][0].score === s, score), 'score not saved'); await new Promise((r) => setTimeout(r, 900)); await shot(page, 'record.png');
 });
-for (const [name, id] of [['forest', 8], ['ocean', 21], ['space', 41], ['ember', 63], ['clockwork', 83], ['christmas', 102], ['new year', 122]]) await test(`adventure ${name}: level ${id} plays in sync with the rules`, async () => {
-  await page.evaluate((id) => { for (const k of ['tut', 'ice', 'bomb', 'vine', 'bubble', 'hole', 'gem', 'magma', 'gear', 'gift', 'rocket', 'tilt']) SLICR.save.seen[k] = 1; SLICR.startLevel(id); }, id); await until(() => SLICR.view.idle);
+for (const [name, id] of [['forest', 8], ['ocean', 21], ['space', 41], ['ember', 63], ['clockwork', 83], ['christmas', 102], ['new year', 122], ['dunes', 150], ['storm', 172], ['glow', 192], ['volt', 212], ['aurora', 232]]) await test(`adventure ${name}: level ${id} plays in sync with the rules`, async () => {
+  await page.evaluate((id) => { for (const k of ['tut', 'ice', 'bomb', 'vine', 'bubble', 'hole', 'gem', 'magma', 'gear', 'gift', 'rocket', 'tilt', 'hour', 'storm', 'spore', 'flick', 'frost']) SLICR.save.seen[k] = 1; SLICR.startLevel(id); }, id); await until(() => SLICR.view.idle);
   for (let i = 0; i < 7; i++) { if (await page.evaluate(() => !!SLICR.run.g.over) || !await mouseMove()) break; if (await page.evaluate(() => SLICR.run.g.over === 'win')) break; await synced(); } await shot(page, `level-${id}.png`);
 });
 await test('winning a level gives stars and opens the next one', async () => {
@@ -79,6 +79,10 @@ await test('music: every song advances bar by bar', async () => {
   await page.mouse.click(5, 5); await until(() => SLICR.audio.ctx?.state === 'running' && SLICR.audio.bufs['d:kick']);
   for (const id of await page.evaluate(() => Object.keys(SLICR.SONGS))) { await page.evaluate((id) => { const A = SLICR.audio; A.songId = null; A.play(id); A.bar = 8; A.intensity = 2; }, id); await until(() => SLICR.audio.bar >= 9); }
 });
+await test('the title puts Classic first, and Adventure says where you are', async () => {
+  const r = await page.evaluate(() => { SLICR.save.levels = {}; for (let i = 1; i <= 100; i++) SLICR.save.levels[i] = { stars: 3, score: 1, moves: 1 }; SLICR.title(); return [...document.querySelectorAll('.title .menu .btn')].map((x) => x.textContent.trim()); });
+  assert(r[0] === 'Classic' && r[1].includes('Level 101 of 200, Sunscar'), r.join(' | '));
+});
 await test('layout: HUD parts never overlap and stay on screen', async () => {
   for (const [w, h] of [[1920, 1080], [1280, 720], [1024, 768], [844, 390], [667, 375], [390, 844], [360, 640], [768, 1024]]) {
     await page.setViewport({ width: w, height: h }); await page.evaluate(() => { SLICR.startLevel(140); SLICR.run.coach = undefined; }); await new Promise((r) => setTimeout(r, 250));
@@ -88,16 +92,16 @@ await test('layout: HUD parts never overlap and stay on screen', async () => {
 });
 await test('layout: every world map fits, with its own tab in view', async () => {
   await page.evaluate(() => { SLICR.save.dev = true; });
-  for (const [width, height] of [[1280, 760], [390, 844], [844, 390]]) { await page.setViewport({ width, height }); for (let w = 0; w < 7; w++) { await page.evaluate((w) => SLICR.map(w), w); await new Promise((r) => setTimeout(r, 250));
+  for (const [width, height] of [[1280, 760], [390, 844], [844, 390]]) { await page.setViewport({ width, height }); for (let w = 0; w < 12; w++) { await page.evaluate((w) => SLICR.map(w), w); await new Promise((r) => setTimeout(r, 250));
     const bad = await page.evaluate(() => ['.worlds .on', '.mapside .h', '.mapside p', '.mapside .chip', '.node:last-child'].filter((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1; })); assert(!bad.length, `${width}x${height} world ${w}: ${bad}`); } }
   await page.evaluate(() => { SLICR.save.dev = false; }); await page.setViewport({ width: 1280, height: 760 });
 });
-await test('seasonal worlds: numbered from 1, hidden out of season, and level 100 is the last main level', async () => {
+await test('seasonal worlds: numbered from 1, hidden out of season, and level 200 is the last main level', async () => {
   const r = await page.evaluate(() => { const R = Date, at = (iso, f) => { window.Date = class extends R { constructor(...a) { super(...(a.length ? a : [iso])); } static now() { return R.now(); } }; try { return f(); } finally { window.Date = R; } };
     const tabs = () => [...document.querySelectorAll('.worlds button')].length, first = () => document.querySelector('.node').textContent;
     const end = (id) => { SLICR.startLevel(id); SLICR.results({ win: true, stars: 3 }); return document.querySelector('.card .acts').textContent.includes('Next level'); };
-    return { dec: at('2026-12-12T12:00', () => { SLICR.map(5); return [tabs(), first()]; }), jul: at('2027-07-01T12:00', () => { SLICR.map(5); return [tabs(), first()]; }), n99: end(99), n100: end(100), x1: end(101), x20: end(120) }; });
-  assert(JSON.stringify(r) === JSON.stringify({ dec: [7, '1'], jul: [5, '1'], n99: true, n100: false, x1: true, x20: false }), JSON.stringify(r)); await page.evaluate(() => SLICR.title());
+    return { dec: at('2026-12-12T12:00', () => { SLICR.map(5); return [tabs(), first()]; }), jul: at('2027-07-01T12:00', () => { SLICR.map(5); return [tabs(), first()]; }), n99: end(99), n100: end(100), n200: end(240), x1: end(101), x20: end(120) }; });
+  assert(JSON.stringify(r) === JSON.stringify({ dec: [12, '1'], jul: [10, '1'], n99: true, n100: true, n200: false, x1: true, x20: false }), JSON.stringify(r)); await page.evaluate(() => SLICR.title());
 });
 await test('scores from the old endless rules are kept apart', async () => {
   const r = await page.evaluate(() => { const k = 'slicr.v1', s = JSON.parse(localStorage.getItem(k)); delete s.rules; s.boards = { 'classic-beginner': [{ score: 78000000, at: 1 }] }; s.oldBest = {}; return JSON.stringify(s); });

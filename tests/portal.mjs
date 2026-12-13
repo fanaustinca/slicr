@@ -25,6 +25,13 @@ await test('a new player lands straight in level 1 and loading is reported first
   assert(c.includes('loadingStop') && c.filter((x) => x === 'start').length === 1 && !c.some((x) => x.startsWith('ad')), c.join());
 });
 await test('nothing but the official SDK is loaded from outside', async () => { assert(outside.length === 1 && /crazygames-sdk-v3|poki-sdk/.test(outside[0]), outside.join()); });
+const win = () => page.evaluate(() => { SLICR.save.seen.tut = SLICR.save.seen.tilt = 1; SLICR.run.g.over = 'win'; SLICR.results({ win: true, stars: 3 }); });
+if (site === 'crazygames') await test('no ad early in a visit, soon after another ad, or after a very short game', async () => {
+  await win(); await wait(300); await page.evaluate(() => document.querySelector('.card .btn.main').click()); await until(() => SLICR.run?.id === 2); // minutes into the visit: none
+  await page.evaluate(() => { SLICR.ad.last = performance.now() - 3600e3; SLICR.startLevel(1); }); await until(() => SLICR.run?.id === 1); // long enough ago, but not one piece was placed
+  await page.evaluate(() => { SLICR.ad.last = performance.now() - 100e3; SLICR.ad.worth = true; SLICR.startLevel(1); }); await wait(300); // a proper game, but an ad less than two minutes ago
+  const c = await calls(); assert(!c.some((x) => x.startsWith('ad')), c.join()); await page.evaluate(() => { SLICR.ad.last = performance.now() - 220e3; SLICR.ad.worth = true; });
+});
 await test('an ad plays between games: play stops first, sound and input are off, then play starts again', async () => {
   await page.evaluate(() => { SLICR.save.seen.tut = SLICR.save.seen.tilt = 1; SLICR.run.g.over = 'win'; SLICR.results({ win: true, stars: 3 }); }); await wait(300); await page.evaluate(() => document.querySelector('.card .btn.main').click());
   await until(() => document.querySelector('.adwait')); await page.keyboard.press('Escape'); await until(() => !document.querySelector('.adwait') && SLICR.run?.id === 2 && window.calls.at(-1) === 'start');
@@ -39,14 +46,14 @@ const levelUp = () => page.evaluate(() => { const { run, view } = SLICR, g = run
 if (site === 'crazygames') {
   await test('long endless games: after 7 minutes a level-up offers a breather, and the ad waits for the click', async () => {
     await page.evaluate(() => SLICR.startClassic('beginner')); await until(() => !SLICR.ad.on && SLICR.run?.kind === 'classic' && SLICR.view.idle); await calls();
-    await levelUp(); await wait(1500); assert(!(await calls()).some((x) => x.startsWith('ad')), 'too early'); assert(!(await page.$('.sheet')), 'card too early');
-    await page.evaluate(() => { SLICR.ad.last = performance.now() - 421e3; }); await levelUp(); await until(() => document.querySelector('.sheet h2')?.textContent.includes('reached')); await wait(300);
+    const quiet = () => page.evaluate(() => { SLICR.run.g.combo = 0; }); await quiet(); await levelUp(); await wait(1500); assert(!(await calls()).some((x) => x.startsWith('ad')), 'too early'); assert(!(await page.$('.sheet')), 'card too early');
+    await page.evaluate(() => { SLICR.ad.last = performance.now() - 421e3; }); await quiet(); await levelUp(); await until(() => document.querySelector('.sheet h2')?.textContent.includes('reached')); await wait(300);
     let c = await calls(); assert(c.join() === 'stop', c.join()); await page.click('.sheet .btn.main'); await until(() => window.calls.at(-1) === 'start'); c = await calls(); assert(c.join() === 'ad:midgame,quiet:true,adEnd,start', c.join());
   });
-  await test('no ad available (cooldown, unfilled): the game just goes on', async () => { await page.evaluate(() => { window.adMode = 'adCooldown'; SLICR.startLevel(3); }); await until(() => SLICR.run?.id === 3 && !SLICR.ad.on); });
+  await test('no ad available (cooldown, unfilled): the game just goes on', async () => { await page.evaluate(() => { window.adMode = 'adCooldown'; SLICR.ad.last = -1e6; SLICR.ad.worth = true; SLICR.startLevel(3); }); await until(() => SLICR.run?.id === 3 && !SLICR.ad.on); });
   await test('the site mute switch is obeyed', async () => { const q = await page.evaluate(() => { cgSet({ muteAudio: true }); const a = SLICR.audio.quiet.size; cgSet({ muteAudio: false }); return [a, SLICR.audio.quiet.size]; }); assert(q.join() === '1,0', q.join()); });
   await test('progress is kept in the player\'s CrazyGames data', async () => { await page.evaluate(() => { SLICR.save.levels[1] = { stars: 3, score: 9, moves: 5 }; SLICR.persist(); localStorage.clear(); }); await page.reload(); await until(() => window.SLICR?.ready); assert(await page.evaluate(() => SLICR.save.levels[1]?.stars === 3 && SLICR.screen === 'title'), 'lost'); });
-  await test('with ads switched off (basic launch) there are no empty breathers', async () => { await page.evaluate(() => { window.adMode = 'adsDisabled'; SLICR.startLevel(1); }); await until(() => SLICR.run?.id === 1); await page.evaluate(() => SLICR.startClassic('beginner')); await until(() => SLICR.run?.kind === 'classic' && SLICR.view.idle); assert(await page.evaluate(() => SLICR.platform.breakAfter === 0)); });
+  await test('with ads switched off (basic launch) there are no empty breathers', async () => { await page.evaluate(() => { window.adMode = 'adsDisabled'; SLICR.ad.last = -1e6; SLICR.ad.worth = SLICR.ad.played = true; SLICR.startLevel(1); }); await until(() => SLICR.run?.id === 1); await page.evaluate(() => SLICR.startClassic('beginner')); await until(() => SLICR.run?.kind === 'classic' && SLICR.view.idle); assert(await page.evaluate(() => SLICR.platform.breakAfter === 0)); });
 } else {
   await test('no ad timer of our own, as Poki asks', async () => { await page.evaluate(() => SLICR.startClassic('beginner')); await until(() => !SLICR.ad.on && SLICR.run?.kind === 'classic' && SLICR.view.idle); await calls(); await page.evaluate(() => { SLICR.ad.last = performance.now() - 3600e3; }); await levelUp(); await wait(2000); const c = await calls(); assert(!c.length, c.join()); });
 }

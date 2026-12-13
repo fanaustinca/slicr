@@ -18,6 +18,7 @@ const mix = (...l) => { const o = new Float32Array(Math.max(...l.map(([b, , d = 
 const sat = (b, k) => { for (let i = 0; i < b.length; i++) b[i] = Math.tanh(b[i] * k); return b; };
 
 export const INSTR = {
+  oud: (f) => fill(1.2, (t) => { let s = 0; const H = Math.min(12, Math.floor(8000 / f)), b = 1 + 0.006 * ex(t, 0.03); for (let h = 1; h <= H; h++) s += Math.sin(Math.PI * h * 0.22) * (Math.sin(TAU * f * h * b * t) + 0.6 * Math.sin(TAU * f * h * 0.9965 * t + h)) / h * ex(t, 0.42 / (1 + h * 0.5)); return (s + 0.25 * rnd() * ex(t, 0.004)) * att(t, 0.0015); }),
   kalimba: (f) => fill(1.6, (t) => att(t, 0.002) * (Math.sin(TAU * f * t) * ex(t, 0.45) + 0.28 * Math.sin(TAU * f * 2.01 * t) * ex(t, 0.2) + 0.22 * Math.sin(TAU * f * 5.43 * t) * ex(t, 0.05) + 0.12 * rnd() * ex(t, 0.006))),
   marimba: (f) => fill(0.9, (t) => att(t, 0.002) * (Math.sin(TAU * f * t) * ex(t, 0.22) + 0.3 * Math.sin(TAU * f * 3.93 * t) * ex(t, 0.06) + 0.1 * Math.sin(TAU * f * 9.2 * t) * ex(t, 0.02))),
   epiano: (f) => fill(1.7, (t) => att(t, 0.003) * ex(t, 0.6) * (Math.sin(TAU * f * t + 1.1 * ex(t, 0.35) * Math.sin(TAU * f * t)) + 0.2 * ex(t, 0.08) * Math.sin(TAU * f * 14 * t * (f < 600 ? 1 : 0.5)) + 0.3 * Math.sin(TAU * f * 1.004 * t))),
@@ -37,6 +38,8 @@ export const DRUMS = {
   anvil: () => norm(mix([metal(0.5, [[1240, 1], [2710, 0.7, 0.8], [4380, 0.5, 0.5], [6150, 0.3, 0.3]], 0.1), 1], [filt(noise(0.03, (t) => ex(t, 0.004)), 4500, 1, 'bp'), 0.7])),
   tick: () => norm(mix([metal(0.05, [[2300, 1], [3650, 0.6]], 0.006), 1], [filt(noise(0.02, (t) => ex(t, 0.002)), 6500, 1, 'bp'), 0.8])),
   bell: () => norm(mix([metal(0.22, [[4150, 1], [5480, 0.9], [6790, 0.7], [8120, 0.5]], 0.045), 1], [filt(noise(0.12, (t) => att(t, 0.004) * ex(t, 0.03)), 7600, 1.2, 'bp'), 0.6])),
+  crash: () => norm(mix([filt(noise(1.5, (t) => ex(t, 0.38)), 5200, 0.7, 'hp'), 1], [metal(1.2, [[3170, 1], [4210, 0.8], [5630, 0.6], [7420, 0.5]], 0.3), 0.16])),
+  frame: () => norm(mix([fill(0.4, (t) => Math.sin(TAU * (92 * t + 1.1 * (1 - ex(t, 0.02)))) * ex(t, 0.13)), 1], [filt(noise(0.06, (t) => ex(t, 0.008)), 1500, 1, 'bp'), 0.5])),
   kick: () => norm(sat(fill(0.34, (t) => { const ph = 48 * t + (120 * (1 - Math.exp(-t / 0.028))) * 0.028; return Math.sin(TAU * ph) * ex(t, 0.13) * 1.5 + rnd() * 0.25 * ex(t, 0.003); }), 1.3)),
   snare: () => norm(mix([filt(noise(0.24, (t) => ex(t, 0.07)), 2600, 0.7, 'bp'), 1.4], [fill(0.16, (t) => Math.sin(TAU * (190 * t + 2 * (1 - ex(t, 0.02)))) * ex(t, 0.05)), 0.7])),
   clap: () => norm(filt(fill(0.26, (t) => rnd() * (ex(t % 0.011, 0.004) * (t < 0.033 ? 1 : 0) + (t >= 0.033 ? ex(t - 0.033, 0.06) : 0))), 1700, 1.1, 'bp')),
@@ -51,6 +54,23 @@ const pings = (sec, n, lo, hi, spread, dec) => { const o = buf(sec); for (let k 
 const blip = (f0, f1, dur, d, curve = 1) => fill(dur, (t, i) => { const k = t / dur; return Math.sin(TAU * (f0 * t + (f1 - f0) * t * k ** curve / (curve + 1))) * att(t, 0.003) * ex(t, d); });
 
 export const SFX = {
+  // Sunscar, Thunderhead, Glowdeep, Voltline, Northreach: a placing sound and a slicing sound each
+  snapSand: () => norm(mix([fill(0.18, (t) => Math.sin(TAU * (138 * t + 1.1 * (1 - ex(t, 0.014)))) * ex(t, 0.045)), 1.1], [filt(noise(0.13, (t) => att(t, 0.004) * ex(t, 0.03) * (0.5 + 0.5 * Math.abs(rnd()))), 3000, 0.9, 'bp'), 1])),
+  sandfall: () => norm(mix([filt(noise(1.4, (t) => att(t, 0.01) * ex(t, 0.34) * (0.45 + 0.55 * Math.abs(rnd()))), (t) => 1200 + 4600 * ex(t, 0.3), 0.8, 'bp'), 1.2], [pings(1.1, 26, 420, 1700, 0.3, 0.03), 0.6], [fill(0.7, (t) => Math.sin(TAU * (52 * t + 3 * (1 - ex(t, 0.04)))) * ex(t, 0.18)), 1])),
+  crumble: () => norm(mix([filt(noise(0.8, (t) => att(t, 0.01) * ex(t, 0.2) * (Math.abs(rnd()) > 0.5 ? 1 : 0.2)), (t) => 3600 - 2600 * t, 1, 'bp'), 1.2], [pings(0.6, 14, 300, 1100, 0.25, 0.025), 0.6])),
+  snapStorm: () => norm(mix([fill(0.2, (t) => Math.sin(TAU * (120 * t + 1.5 * (1 - ex(t, 0.012)))) * ex(t, 0.05)), 1.1], [filt(fill(0.1, (t) => (((t * 930) % 1) * 2 - 1) * ex(t, 0.014)), 3400, 1.2, 'bp'), 0.5], [filt(noise(0.04, (t) => ex(t, 0.006)), 5200, 1, 'bp'), 0.7])),
+  thunder: () => norm(sat(mix([filt(noise(2.0, (t) => ex(t, 0.5) * (0.55 + 0.45 * Math.sin(t * 31 + 2 * Math.sin(t * 13)))), (t) => 160 + 2600 * ex(t, 0.09), 0.8), 1.7], [filt(noise(0.16, (t) => ex(t, 0.02)), 4200, 0.8, 'hp'), 0.55], [fill(1.2, (t) => Math.sin(TAU * (40 * t + 4 * (1 - ex(t, 0.06)))) * ex(t, 0.32)), 1.1]), 1.5)),
+  zapfill: () => norm(mix([filt(fill(0.24, (t) => { const f = 2400 * ex(t, 0.05) + 190; return (((t * f) % 1) * 2 - 1) * ex(t, 0.055); }), (t) => 6500 * ex(t, 0.08) + 500, 1.4), 0.9], [pings(0.3, 9, 2600, 7200, 0.07, 0.03), 0.4], [fill(0.16, (t) => Math.sin(TAU * 130 * t) * ex(t, 0.04)), 0.7])),
+  snapCap: () => norm(mix([blip(210, 130, 0.16, 0.05, 0.7), 1], [blip(620, 980, 0.08, 0.025, 1.4), 0.35, 0.02], [filt(noise(0.06, (t) => ex(t, 0.012)), 900, 1, 'bp'), 0.8])),
+  sporeburst: () => norm(mix([filt(noise(1.0, (t) => att(t, 0.03) * ex(t, 0.22)), (t) => 700 + 2600 * ex(t, 0.2), 0.9, 'bp'), 1], [pings(1.5, 34, 900, 3600, 0.75, 0.09), 0.55], [fill(0.5, (t) => Math.sin(TAU * (70 * t + 2.5 * (1 - ex(t, 0.05)))) * ex(t, 0.14)), 1])),
+  sprout: () => norm(mix([blip(190, 520, 0.26, 0.1, 1.5), 1], [blip(760, 1280, 0.12, 0.04, 1.2), 0.4, 0.12], [filt(noise(0.18, (t) => Math.sin(Math.PI * Math.min(1, t / 0.18))), (t) => 600 + 3000 * t, 1.4, 'bp'), 0.4])),
+  snapVolt: () => norm(mix([fill(0.16, (t) => Math.sin(TAU * (165 * t + 1.2 * (1 - ex(t, 0.01)))) * ex(t, 0.04)), 1], [filt(fill(0.09, (t) => Math.sign(Math.sin(TAU * 1240 * t)) * ex(t, 0.013)), 3200), 0.28], [filt(noise(0.03, (t) => ex(t, 0.004)), 4600, 1, 'bp'), 0.7])),
+  powercut: () => norm(mix([filt(fill(1.0, (t) => { const f = 70 + 1100 * ex(t, 0.2); return (((t * f) % 1) + ((t * f * 1.008) % 1) - 1) * ex(t, 0.26); }), (t) => 4200 * ex(t, 0.22) + 260, 1.5), 0.9], [pings(0.9, 34, 1900, 7400, 0.4, 0.04), 0.35], [filt(noise(0.4, (t) => ex(t, 0.07)), 2600, 0.8, 'bp'), 0.6])),
+  lampon: () => norm(mix([fill(0.05, (t) => Math.sin(TAU * 1500 * t) * ex(t, 0.007)), 0.7], [fill(0.34, (t) => (Math.sin(TAU * 494 * t) + 0.5 * Math.sin(TAU * 741 * t)) * att(t, 0.02) * ex(t, 0.1)), 0.8, 0.03])),
+  lampoff: () => norm(mix([fill(0.05, (t) => Math.sin(TAU * 1050 * t) * ex(t, 0.007)), 0.7], [fill(0.24, (t) => Math.sin(TAU * (330 * t - 190 * t * t)) * att(t, 0.01) * ex(t, 0.07)), 0.8, 0.02])),
+  snapFrost: () => norm(mix([fill(0.18, (t) => Math.sin(TAU * (172 * t + 1.1 * (1 - ex(t, 0.01)))) * ex(t, 0.04)), 1], [pings(0.28, 8, 3000, 7600, 0.03, 0.03), 0.4], [filt(noise(0.08, (t) => (Math.abs(rnd()) > 0.6 ? 1 : 0.2) * ex(t, 0.018)), 3600, 1, 'bp'), 0.8])),
+  glacier: () => norm(mix([filt(noise(1.2, (t) => (Math.abs(rnd()) > 0.86 ? 1 : 0.12) * ex(t, 0.22)), 2200, 0.8, 'bp'), 1.3], [pings(1.5, 52, 1600, 8200, 0.5, 0.07), 0.5], [fill(0.9, (t) => Math.sin(TAU * (46 * t + 3.4 * (1 - ex(t, 0.05)))) * ex(t, 0.22)), 1.1])),
+  freeze: () => norm(mix([pings(0.6, 26, 2200, 8000, 0.3, 0.035), 0.7], [filt(noise(0.5, (t) => Math.sin(Math.PI * Math.min(1, t / 0.42)) ** 2 * (Math.abs(rnd()) > 0.7 ? 1 : 0.2)), (t) => 2400 + 7000 * t, 1.1, 'bp'), 1])),
   // placement bodies: one tactile "click + thock" per world
   snapGlass: () => norm(mix([fill(0.2, (t) => Math.sin(TAU * (150 * t + 1.4 * (1 - ex(t, 0.012)))) * ex(t, 0.045)), 1.1], [pings(0.2, 5, 2400, 5200, 0.006, 0.02), 0.28], [filt(noise(0.03, (t) => ex(t, 0.004)), 3800, 1, 'bp'), 0.9])),
   snapWood: () => norm(mix([fill(0.18, (t) => Math.sin(TAU * (330 * t + 0.8 * (1 - ex(t, 0.008)))) * ex(t, 0.035) + 0.5 * Math.sin(TAU * 872 * t) * ex(t, 0.016)), 1], [filt(noise(0.04, (t) => ex(t, 0.005)), 1900, 1, 'bp'), 0.9])),
@@ -99,3 +119,8 @@ export function impulse() { // stereo room tail
   return ch;
 }
 export { norm };
+
+// One place that knows every sound by name: an effect, a drum ("d:kick") or an instrument note ("oud:68").
+const hz = (m) => 440 * 2 ** ((m - 69) / 12), RANGE = { punch: [28, 50], round: [28, 50], drive: [28, 50], pad: [50, 76], flute: [62, 80], chime: [60, 98], epiano: [56, 92], marimba: [56, 84], oud: [60, 88] };
+export function jobs() { const l = [...Object.keys(SFX), ...Object.keys(DRUMS).map((k) => 'd:' + k)]; for (const k in INSTR) { const [a, b] = RANGE[k] || [64, 92]; for (let m = a; m <= b; m += 4) l.push(`${k}:${m}`); } return l; }
+export function renderJob(k) { const [a, b] = k.split(':'); return b === undefined ? SFX[k]() : a === 'd' ? DRUMS[b]() : norm(INSTR[a](hz(+b)), 0.85); }

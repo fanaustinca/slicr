@@ -3,6 +3,7 @@ export default {
   name: 'web',
   ads: false,          // has ad breaks at all
   breakAfter: 0,       // seconds of play after which an endless game offers a pause with an ad, 0 = never
+  gap: 0,              // seconds without an ad before the next break between games may show one, 0 = the site decides every time
   resumeBreak: false,  // leaving the pause menu counts as an ad break
   startInGame: false,  // first-time players skip the title
   muted: false,        // the site asks for silence

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { NOISE, ENV } from './glsl.js';
 
-export const LOOK = { glass: 0, jelly: 1, liquid: 2, galaxy: 3, amber: 4, neon: 5, ice: 6, cracked: 7, bomb: 8, star: 9, bubble: 10, ghost: 11, bad: 12, crystal: 13, lava: 14, soap: 15, clockwork: 16, snowglobe: 17, firework: 18, magma: 19, gear: 20, gift: 21, rocket: 22 };
+export const LOOK = { glass: 0, jelly: 1, liquid: 2, galaxy: 3, amber: 4, neon: 5, ice: 6, cracked: 7, bomb: 8, star: 9, bubble: 10, ghost: 11, bad: 12, crystal: 13, lava: 14, soap: 15, clockwork: 16, snowglobe: 17, firework: 18, magma: 19, gear: 20, gift: 21, rocket: 22, sandart: 23, stormglass: 24, glowcap: 25, circuit: 26, northern: 27, hour: 28, storm: 29, spore: 30, flick: 31, frost: 32 };
 const MAX = 560;
 
 /** Rounded cube with evenly usable faces, so the shader can also inflate it into a sphere for bubbles. */
@@ -50,9 +50,10 @@ float edgeOf(vec3 p){ vec3 a=abs(p); float m=max(a.x,max(a.y,a.z)); float mid=a.
 vec2 faceUV(vec3 n,vec3 p){ vec3 a=abs(n); return a.y>=a.x&&a.y>=a.z?p.xz:(a.x>a.z?p.zy:p.xy); }
 // a cog seen from its axis: 1 inside the metal
 float cog(vec2 p,float R,float teeth,float a){ float r=length(p),an=atan(p.y,p.x)+a; float t=smoothstep(-.35,.35,cos(an*teeth)); float o=smoothstep(.012,-.012,r-R*(.82+.18*t)); float hub=smoothstep(R*.16,R*.22,r); float sp=abs(sin(an*2.5))*r; float win=smoothstep(R*.34,R*.40,r)*smoothstep(R*.68,R*.62,r)*smoothstep(R*.08,R*.13,sp); return o*hub*(1.-win); }
+float segd(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,d=b-a; return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.)); }
 void main(){
   int look=int(vFx.x+.5); vec3 vL=clamp(vLp,vec3(-.484),vec3(.484));
-  vec3 n=normalize(vNL), v=normalize(vRd), col=vCol.rgb; bool skin=look<6||(look>12&&look<19);
+  vec3 n=normalize(vNL), v=normalize(vRd), col=vCol.rgb; bool skin=look<6||(look>12&&look<19)||(look>22&&look<28);
 float sg=uSurge*pow(.5+.5*sin(vW.x*.9-vW.z*.9+vW.y*1.2-uTime*4.5),3.);
   float ndv=clamp(-dot(n,v),0.,1.);
   float fr=pow(1.-ndv,3.);
@@ -85,8 +86,8 @@ float sg=uSurge*pow(.5+.5*sin(vW.x*.9-vW.z*.9+vW.y*1.2-uTime*4.5),3.);
     float line=smoothstep(.022,.0,abs(da));
     float ca=pow(abs(sin(pe.x*9.+uTime*1.1+sin(pe.z*8.+uTime)*1.4)*sin(pe.z*9.-uTime*.9+sin(pe.y*7.)*1.3)),5.);
     float bub=0.; for(int i=0;i<4;i++){ float s=float(i)*3.7+vSeed*60.; float ph=fract(uTime*(.16+.1*h11(s))+h11(s+1.)); vec3 bp=vec3((h11(s+2.)-.5)*.6,-.45+ph*(.45+lv),(h11(s+3.)-.5)*.6); float t=dot(bp-vL,rd); float d=length(vL+rd*t-bp); bub+=smoothstep(.04,.025,d)*step(0.,t)*step(t,tx); }
-    c=col*(.16+.74*wet)+col*ca*.45*wet+surf*col*.34+surf*ring*col*.30+line*(col+.10)*.55+bub*(col*.6+.25)*.6+back*col*.25;
-    al=.40+.48*wet+surf*.1; spec=.42;
+    c=col*(.22+.70*wet)+col*ca*.10*wet+surf*col*.16+surf*ring*col*.14+line*col*.38+bub*(col*.5+.12)*.30+back*col*.20;
+    al=.62+.30*wet+surf*.06; spec=.24;
   } else if(look==3){     // galaxy: a window into a tiny nebula
     vec3 q=vL+rd*.25; float neb=0.; float st=0.;
     for(int i=0;i<4;i++){ vec3 s=vL+rd*(.15+float(i)*.28); neb+=vn3(s*3.2+vSeed*30.+vec3(0.,uTime*.07,0.))*.25;
@@ -152,6 +153,38 @@ float sg=uSurge*pow(.5+.5*sin(vW.x*.9-vW.z*.9+vW.y*1.2-uTime*4.5),3.);
   } else if(look==22){    // rocket block: midnight tube, gold chevrons racing upwards and a fuse on top
     vec2 uv=faceUV(n,vL); bool top=abs(n.y)>.5; vec3 bs=mix(vec3(.02,.05,.24),vec3(.05,.17,.60),top?.45:uv.y+.5); float k; if(top){ float an=atan(uv.y,uv.x),r=length(uv); k=smoothstep(.0,.06,.34*(.62+.38*cos(an*5.-uTime*.8))-r); } else { float ch=fract((uv.y-abs(uv.x)*.8)*2.2-uTime*1.1); k=smoothstep(.0,.08,ch)*smoothstep(.36,.28,ch)*smoothstep(.40,.36,abs(uv.x)); }
     c=mix(bs,vec3(1.,.60,.10),k); float st=step(.95,h21(floor(uv*17.+vSeed*30.)))*(1.-k); c+=st*(.3+.3*sin(uTime*4.+uv.x*50.))*vec3(.5,.7,1.); c=mix(c,vec3(.62,.36,.07),smoothstep(.43,.455,max(abs(uv.x),abs(uv.y)))); al=.98; spec=.4;
+  } else if(look==23){    // sand art: coloured sand poured in bands behind the glass
+    float lv=.22+.05*sin(vL.x*5.+vSeed*30.)+.04*sin(vL.z*6.+vSeed*11.); vec3 sp=vL.y<lv?vL:pe; float in_=step(sp.y,lv); float w=sp.y*8.+.7*sin(sp.x*5.+vSeed*20.)+.6*cos(sp.z*6.+vSeed*9.); float id=floor(w);
+    vec3 sd=col*(.52+.50*h11(id*3.1+vSeed*7.)); sd=mix(sd,vec3(.80,.58,.28),step(.74,h11(id*5.7+vSeed*3.))*.6); sd*=.90+.20*h21(floor(sp.xy*55.+sp.z*37.)); sd*=.86+.14*smoothstep(.0,.16,fract(w)); c=mix(col*(.34+.3*core)+back*col*.45,sd,in_); al=mix(.62,.97,in_); spec=.45;
+  } else if(look==24){    // storm glass: slow cloud with a filament that lights up now and then
+    vec3 s=vL+rd*tx*.4; float q=vn3(s*3.2+vec3(uTime*.12,uTime*.05,vSeed*30.)); float q2=vn3(s*6.5+q*2.2+vSeed*9.); float cl=smoothstep(.28,.75,q*.62+q2*.38); float fl=pow(max(0.,sin(uTime*.9+vSeed*43.)),14.);
+    c=col*(.28+.62*cl)+vec3(.05,.07,.10)*(1.-cl)+back*col*.28+mix(col,vec3(.8,.9,1.),.5)*smoothstep(.05,.0,abs(q2-.5))*(.10+.75*fl)+col*core*fl*.25; al=.86; spec=.5;
+  } else if(look==25){    // glowcap: soft dark jelly with rows of glowing spots
+    vec2 uv=faceUV(n,vL)*3.2+floor(vSeed*30.); vec2 id=floor(uv),f=fract(uv)-.5-(h22(id)-.5)*.34; float R=.15+.17*h21(id+4.); float dt=smoothstep(R,R-.06,length(f)); float hl=smoothstep(R*2.4,R*.6,length(f)); float pu=.72+.28*sin(uTime*1.4+h21(id)*30.);
+    c=col*(.34+.42*core)+back*col*.2+mix(col,vec3(.72,1.,.82),.42)*(dt*.62+hl*.16)*pu; al=.90; spec=.42;
+  } else if(look==26){    // circuit: pulses running along traces printed inside dark glass
+    vec2 g=faceUV(n,vL)*5.+floor(vSeed*20.)+.5; vec2 id=floor(g),f=fract(g)-.5; float h=h21(id+floor(vSeed*90.)); float ln=h<.38?abs(f.x):h<.76?abs(f.y):min(abs(f.x),abs(f.y)); float tr=smoothstep(.12,.05,ln); float nd=step(.76,h)*smoothstep(.30,.23,length(f)); float pu=pow(.5+.5*sin(dot(id,vec2(1.3,1.7))+dot(f,vec2(1.3,1.7))-uTime*2.4+vSeed*20.),3.);
+    c=col*(.24+.26*core)+col*(tr*(.22+.55*pu)+nd*(.45+.35*pu))+back*col*.30+front*col*.42; al=.84; spec=.5;
+  } else if(look==27){    // northern lights: curtains hanging inside pale ice
+    c=col*(.30+.26*core)+back*col*.34; for(int i=0;i<3;i++){ float f=float(i); vec3 s=vL+rd*(.12+f*.30); float w=s.x*4.2+sin(s.z*4.6+uTime*.45+vSeed*20.+f)*.9+f*2.1+vSeed*14.; float cu=pow(1.-abs(sin(w)),3.)*smoothstep(-.50,-.15,s.y)*smoothstep(.62,.0,s.y); c+=mix(col*1.1,vec3(.30,.95,.62),clamp(s.y+.35,0.,1.)*.45)*cu*.42; }
+    float fro=smoothstep(.34,.5,max(abs(faceUV(n,vL).x),abs(faceUV(n,vL).y))+(vn(vL.xz*13.+vSeed*9.+vL.y*11.)-.5)*.16); c+=fro*mix(col,vec3(.75,.92,1.),.5)*.16; al=.82; spec=.6;
+  } else if(look==28){    // hourglass: the dial on top empties with the sand (vSeed carries how much is left)
+    vec2 uv=faceUV(n,vL); float lf=vSeed; vec3 sand=mix(vec3(1.,.26,.06),vec3(.98,.68,.20),smoothstep(.20,.50,lf)); float low=smoothstep(.40,.15,lf)*(.5+.5*sin(uTime*7.)); c=vec3(.16,.075,.03)+vec3(.05,.03,.01)*vn(uv*vec2(8.,40.));
+    if(abs(n.y)>.5){ float r=length(uv),an=fract(atan(uv.x,uv.y)/6.2832+1.); float rg=smoothstep(.375,.36,r)*smoothstep(.215,.23,r); c=mix(c,vec3(.30,.16,.07),smoothstep(.41,.395,r)); c=mix(c,vec3(.10,.05,.025),rg); c=mix(c,sand*(1.+.35*low),rg*step(an,lf)); float hg=smoothstep(.012,-.012,max(abs(uv.x)-.03-.62*abs(uv.y),abs(uv.y)-.13)); c=mix(c,sand,hg); }
+    else { float ay=abs(uv.y); float wd=.045+.27*smoothstep(0.,.30,ay); float gl=smoothstep(.01,-.01,max(abs(uv.x)-wd,ay-.34)); c=mix(c,vec3(.10,.20,.24),gl); float up=step(0.,uv.y)*step(uv.y,.33*lf),dn=step(uv.y,-.34+.33*(1.-lf)+.05*(1.-abs(uv.x)*4.)); float st=step(uv.y,0.)*smoothstep(.022,.012,abs(uv.x)); c=mix(c,sand*(.85+.15*h21(floor(uv*50.+vec2(0.,uTime*9.)))),gl*max(st,max(up,dn))); c=mix(c,vec3(.78,.46,.13),step(.34,ay)*step(ay,.42)); }
+    c=mix(c,vec3(.66,.38,.11),smoothstep(.425,.45,max(abs(uv.x),abs(uv.y)))); al=1.; spec=.45;
+  } else if(look==29){    // storm block: a captive cloud and the bolt it is about to throw
+    vec2 uv=faceUV(n,vL); float q=vn(uv*4.+vSeed*20.+vec2(uTime*.25,0.))*.6+vn(uv*9.-uTime*.2+vSeed*5.)*.4; c=mix(vec3(.035,.06,.13),vec3(.20,.29,.44),smoothstep(.25,.8,q)); float d=min(segd(uv,vec2(.11,.34),vec2(-.11,.00)),min(segd(uv,vec2(-.11,.00),vec2(.11,.03)),segd(uv,vec2(.11,.03),vec2(-.09,-.34)))); float pu=.78+.22*sin(uTime*3.+vSeed*30.); c+=vec3(.30,.62,1.)*exp(-d*13.)*.55*pu; c=mix(c,vec3(1.,.88,.36)*pu*1.05,smoothstep(.055,.035,d)); c=mix(c,vec3(.22,.42,.78),smoothstep(.43,.455,max(abs(uv.x),abs(uv.y)))); al=.98; spec=.45;
+  } else if(look==30){    // spore: a mushroom cap pressed into the block, breathing
+    vec2 uv=faceUV(n,vL); float br=.5+.5*sin(uTime*1.8+vSeed*20.); c=vec3(.02,.09,.085)+vec3(.02,.07,.06)*vn(uv*9.+vSeed*20.);
+    if(abs(n.y)>.5){ float r=length(uv); float cap=smoothstep(.385,.37,r); vec3 cp=mix(vec3(.98,.50,.10),vec3(.74,.20,.04),smoothstep(.05,.40,r)); float sp=0.; for(int i=0;i<7;i++){ float f=float(i); float a=f*1.047+.4,R=i==6?0.:.235; sp=max(sp,smoothstep(i==6?.085:.062,i==6?.065:.044,length(uv-vec2(cos(a),sin(a))*R))); } cp=mix(cp,vec3(.80,1.,.78)*(.80+.2*br),sp); c+=vec3(.10,.85,.60)*smoothstep(.10,.0,abs(r-.39-.06*br))*.45; c=mix(c,cp,cap); }
+    else { float y=uv.y; float cw=.36*sqrt(max(0.,1.-pow((y-.02)/.32,2.))); float cap=step(.02,y)*smoothstep(.012,-.012,abs(uv.x)-cw); float stm=step(y,.04)*step(-.43,y)*smoothstep(.012,-.012,abs(uv.x)-.09-.05*smoothstep(-.1,-.43,y)); c=mix(c,vec3(.74,.76,.56)*(.65+.35*smoothstep(-.43,.05,y)),stm); c=mix(c,mix(vec3(.72,.20,.04),vec3(.98,.50,.10),smoothstep(.02,.34,y)),cap); c=mix(c,vec3(.80,1.,.78),cap*max(smoothstep(.055,.04,length(uv-vec2(-.14,.15))),max(smoothstep(.05,.035,length(uv-vec2(.12,.12))),smoothstep(.045,.03,length(uv-vec2(.01,.24)))))); }
+    c=mix(c,vec3(.06,.46,.36),smoothstep(.43,.455,max(abs(uv.x),abs(uv.y)))); al=1.; spec=.35;
+  } else if(look==31){    // flicker block: a lamp; vSeed is its brightness
+    vec2 uv=faceUV(n,vL); float on=vSeed; float q=max(abs(uv.x),abs(uv.y)); float r=length(uv); vec3 lt=mix(vec3(.10,.78,1.),vec3(1.,.80,.22),step(r,.30)); float tb=smoothstep(.030,.012,abs(q-.385)); float ring=smoothstep(.030,.014,abs(r-.20))*step(.0,max(.11-uv.y*step(abs(uv.x),.10),step(.09,abs(uv.x)))); float br=smoothstep(.032,.016,segd(uv,vec2(0.,.07),vec2(0.,.25)));
+    ring*=1.-step(abs(uv.x),.075)*step(0.,uv.y); float k=max(tb,max(ring,br)); c=mix(vec3(.030,.036,.052),vec3(.045,.14,.22),on); c+=lt*(exp(-abs(q-.385)*16.)*.30+exp(-abs(r-.2)*14.)*.22)*on; c=mix(c,mix(vec3(.17,.19,.23),lt*1.05,on),k); al=mix(.62,.97,on); spec=mix(.2,.45,on);
+  } else if(look==32){    // frost heart: a snowflake burning cold inside blue ice
+    vec2 uv=faceUV(n,vL); float r=length(uv),an=atan(uv.y,uv.x)+uTime*.12; float sa=abs(mod(an+.5236,1.0472)-.5236); vec2 p=vec2(cos(sa),sin(sa))*r; float d=min(segd(p,vec2(0.),vec2(.36,0.)),min(segd(p,vec2(.18,0.),vec2(.265,.085)),segd(p,vec2(.27,0.),vec2(.335,.065)))); float pu=.80+.20*sin(uTime*2.2+vSeed*20.); float f=vn(uv*9.+vSeed*20.)*.6+vn(uv*21.)*.4; c=mix(vec3(.015,.085,.26),vec3(.05,.27,.56),f)+vec3(.15,.55,1.)*exp(-d*15.)*.42*pu; c=mix(c,vec3(.80,.95,1.)*pu,smoothstep(.028,.012,d)); float fro=smoothstep(.36,.48,max(abs(uv.x),abs(uv.y))+(f-.5)*.16); c=mix(c,vec3(.50,.72,.88),fro*.75); al=.98; spec=.5;
   } else if(look>=11&&look<13){    // landing preview
     float st=smoothstep(.35,.5,abs(fract((vL.x+vL.y+vL.z)*2.6-uTime*.9)-.5)*1.4);
     vec3 gc=look==12?vec3(1.,.16,.10):col;
@@ -198,12 +231,13 @@ export class Blocks {
       for (const b of list) b.d = (b.x - p.x) * f.x + (b.y - p.y) * f.y + (b.z - p.z) * f.z;
       list.sort((a, b) => b.d - a.d);
       const n = Math.min(MAX, list.length);
-      for (let i = 0; i < n; i++) {
-        const b = list[i], o = i * 4;
-        arr.aPos.array.set([b.x, b.y, b.z, b.yaw || 0], o);
-        arr.aScale.array.set([b.sx, b.sy, b.sz, b.seed || 0], o);
-        arr.aCol.array.set([b.r, b.g, b.b, b.a], o);
-        arr.aFx.array.set([b.look, b.glow || 0, b.flash || 0, b.tilt || 0], o);
+      const P = arr.aPos.array, S = arr.aScale.array, C = arr.aCol.array, F = arr.aFx.array;
+      for (let i = 0, o = 0; i < n; i++, o += 4) { // plain writes: no throwaway arrays every frame
+        const b = list[i];
+        P[o] = b.x; P[o + 1] = b.y; P[o + 2] = b.z; P[o + 3] = b.yaw || 0;
+        S[o] = b.sx; S[o + 1] = b.sy; S[o + 2] = b.sz; S[o + 3] = b.seed || 0;
+        C[o] = b.r; C[o + 1] = b.g; C[o + 2] = b.b; C[o + 3] = b.a;
+        F[o] = b.look; F[o + 1] = b.glow || 0; F[o + 2] = b.flash || 0; F[o + 3] = b.tilt || 0;
       }
       for (const k in arr) { arr[k].clearUpdateRanges(); arr[k].addUpdateRange(0, n * 4); arr[k].needsUpdate = true; }
       g.instanceCount = n;

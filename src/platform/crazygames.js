@@ -4,7 +4,7 @@ import web from './web.js';
 let sdk = null, off = false;
 const safe = (f) => { try { return f(); } catch (e) { console.warn('CrazyGames', e?.message || e); return undefined; } };
 const P = {
-  ...web, name: 'crazygames', ads: true, breakAfter: 7 * 60, startInGame: true,
+  ...web, name: 'crazygames', ads: true, breakAfter: 7 * 60, gap: 210, startInGame: true,
   async init() {
     const s = window.CrazyGames?.SDK; if (!s) return;
     const ok = await Promise.race([s.init().then(() => true, () => false), new Promise((r) => setTimeout(r, 8000, false))]);
