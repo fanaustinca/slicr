@@ -6,8 +6,8 @@ export const COLORS = 7;
 const DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 // Special blocks: the goal (and statistic) each one counts towards.
-export const KINDS = { ice: 'ice', bomb: 'bombs', bubble: 'bubbles', vine: 'vines', hole: 'holes', magma: 'magma', gear: 'gears', gift: 'gifts', rocket: 'rockets' };
-const CARRIED = ['bomb', 'ice', 'bubble', 'magma', 'gear', 'gift', 'rocket']; // kinds that can arrive inside a piece
+export const KINDS = { ice: 'ice', bomb: 'bombs', bubble: 'bubbles', vine: 'vines', hole: 'holes', magma: 'magma', gear: 'gears', gift: 'gifts', rocket: 'rockets', hour: 'hours', storm: 'storms', spore: 'spores', flick: 'flicks', frost: 'frosts' };
+const CARRIED = ['bomb', 'ice', 'bubble', 'magma', 'gear', 'gift', 'rocket', 'hour', 'storm', 'spore', 'flick', 'frost']; // kinds that can arrive inside a piece
 
 // Footprints: a layer only has to fill the cells marked here.
 export const FOOTPRINTS = {
@@ -19,9 +19,11 @@ export const FOOTPRINTS = {
   ell: (x, z, n) => !(x >= Math.ceil(n / 2) && z < Math.floor(n / 2)),
   hourglass: (x, z, n) => { const m = Math.floor(n / 2); return !((x === 0 || x === n - 1) && (n % 2 ? z === m : z === m || z === m - 1)); },
   steps: (x, z, n) => x + z >= 2 && x + z <= 2 * n - 4,
+  shoe: (x, z, n) => !(z < Math.ceil(n / 2) && x >= Math.floor((n - 1) / 2) && x <= Math.ceil((n - 1) / 2)),
+  zed: (x, z, n) => !((x < 2 && z < 2) || (x >= n - 2 && z >= n - 2)),
 };
 
-export const isFilled = (c) => !!c && c.k !== 'vine' && c.k !== 'hole';
+export const isFilled = (c) => !!c && c.k !== 'vine' && c.k !== 'hole' && !c.off; // flicker blocks only count while they are lit
 
 export class Game {
   /**
@@ -43,7 +45,8 @@ export class Game {
     this.charge = 0; this.surge = 0;
     this.rescues = this.cfg.rescues ? this.cfg.rescues - (seed & 1) : 0; this.rescuedAt = -99; // lifelines left this game
     this.powers = { hammer: 1, prism: 1, swap: 1, ...(cfg.powers || {}) };
-    this.stats = { gems: 0, ice: 0, vines: 0, holes: 0, bubbles: 0, bombs: 0, magma: 0, gears: 0, gifts: 0, rockets: 0, lines: 0, layers: 0, perfect: 0, maxMulti: 0, cells: 0 };
+    this.stats = { gems: 0, ice: 0, vines: 0, holes: 0, bubbles: 0, bombs: 0, magma: 0, gears: 0, gifts: 0, rockets: 0, hours: 0, storms: 0, spores: 0, flicks: 0, frosts: 0, lines: 0, layers: 0, perfect: 0, maxMulti: 0, cells: 0 };
+    this.dark = false; // flicker blocks are switched off
     this.over = null; // 'win' | 'stuck' | 'moves'
     this.tray = [null, null, null];
     this.cfg.preset?.(this);
@@ -56,6 +59,8 @@ export class Game {
   at(x, y, z) { return this.inside(x, y, z) ? this.grid[this.i(x, y, z)] : undefined; }
   put(x, y, z, cell) {
     const c = { id: this.nextId++, c: 0, k: 'block', hp: 1, gem: false, ...cell, x, y, z };
+    if (c.k === 'hour') c.t0 = c.t ??= this.cfg.hourLife || 9;
+    if (c.k === 'flick') c.off = this.dark;
     this.grid[this.i(x, y, z)] = c;
     return c;
   }
@@ -281,6 +286,9 @@ export class Game {
   }
   checkStuck(steps) {
     if (this.over || this.anyMove()) return;
+    // never end a game in the dark: the lights come on early, which may slice something
+    const off = this.dark ? this.grid.filter((v) => v?.off) : [];
+    if (off.length) { this.dark = false; for (const v of off) v.off = false; steps.push({ t: 'flick', on: true, ids: off.map((v) => v.id) }); this.resolve(steps); if (this.checkGoals(steps) || this.anyMove()) return; }
     if (this.powers.hammer || this.powers.swap || (this.powers.prism && this.grid.some((c, i) => !c && this.mask[i % (this.n * this.n)]))) { steps.push({ t: 'stuck' }); return; }
     const open = [0, 1, 2].sort((a, b) => (this.tray[a] ? 1 : 0) - (this.tray[b] ? 1 : 0)); // empty slots first
     if (this.rescue(open)) { steps.push(this.saved); return; }
@@ -383,7 +391,8 @@ export class Game {
       const base = this.area * 25 * full.length * (1 + (full.length - 1) * 0.5) + Math.max(0, removed.length - full.length * this.area) * 20;
       const perfect = this.isEmpty();
       if (perfect) this.stats.perfect++;
-      const pts = this.add((base + gems * 500) * mult + vines.length * 40 + (perfect ? 2500 : 0));
+      const sand = removed.reduce((n, c) => n + (c.k === 'hour' ? c.t * 40 : 0), 0); // sand left in an hourglass is worth points
+      const pts = this.add((base + gems * 500) * mult + vines.length * 40 + sand + (perfect ? 2500 : 0));
       this.addCharge(26 * full.length + gems * 8);
       steps.push({ t: 'clear', layers: [...hit].sort((a, b) => a - b), full, bombs, rockets, gifts, removed, cracked, vines, gems, combo: this.combo, mult, pts, perfect, cascade: guard, layersHit });
 
@@ -409,6 +418,14 @@ export class Game {
         }
       }
       if (floats.size) steps.push({ t: 'float', moves: snap(floats) });
+      // storm blocks: lightning jumps to the fullest layer left and fills up to 3 of its gaps, which can set off the next slice
+      for (const s of removed.filter((c) => c.k === 'storm')) {
+        let y = -1, most = 0;
+        for (let k = 0; k < this.h; k++) { const n = this.layerCount(k), gaps = [...this.layer(k)].some(([, , c]) => !c); if (gaps && n > most) { most = n; y = k; } }
+        if (y < 0) break;
+        const gaps = this.rng.shuffle([...this.layer(y)].filter(([, , c]) => !c)).slice(0, 3);
+        steps.push({ t: 'bolt', y, from: { x: s.x, z: s.z }, cells: gaps.map(([x, z]) => ({ ...this.put(x, y, z, { c: this.rng.int(COLORS) }) })) });
+      }
     }
   }
   /** Removes one cell and books it. Returns true when a gem was inside. */
@@ -470,6 +487,35 @@ export class Game {
       for (const v of cells) this.remove(v);
       for (const v of cells) { [v.x, v.z] = [this.n - 1 - v.z, v.x]; this.grid[this.i(v.x, y, v.z)] = v; }
       steps.push({ t: 'turn', y, moves: cells.map((v) => ({ id: v.id, x: v.x, y, z: v.z })) });
+    }
+    const again = (was) => { this.resolve(steps); if (this.clears > was) this.comboLeft = this.comboWindow; };
+    // hourglasses run down one grain per piece and crumble when they are empty
+    { const gone = []; for (const v of this.grid) if (v?.k === 'hour' && !--v.t) gone.push(v); for (const v of gone) this.remove(v); if (gone.length) steps.push({ t: 'crumble', cells: gone.map((v) => ({ ...v })) }); }
+    // spores grow a cap on a free square beside them, but never take the last gap of a layer
+    if (c.sporeEvery && this.moves % c.sporeEvery === 0) {
+      const cells = [];
+      for (const s of r.shuffle(this.grid.filter((v) => v?.k === 'spore')).slice(0, 4)) {
+        const free = DIR4.map(([dx, dz]) => [s.x + dx, s.y, s.z + dz]).filter(([x, y, z]) => this.at(x, y, z) === null);
+        if (!free.length || [...this.layer(s.y)].filter(([, , v]) => !v).length < 2) continue;
+        cells.push({ ...this.put(...r.pick(free), { c: s.c }), from: [s.x, s.y, s.z] });
+      }
+      if (cells.length) steps.push({ t: 'sprout', cells });
+    }
+    // frost hearts turn one ordinary block beside them to ice
+    if (c.frostEvery && this.moves % c.frostEvery === 0) {
+      const cells = [];
+      for (const f of r.shuffle(this.grid.filter((v) => v?.k === 'frost')).slice(0, 4)) {
+        const near = DIR4.map(([dx, dz]) => this.at(f.x + dx, f.y, f.z + dz)).filter((v) => v?.k === 'block' && !v.gem);
+        if (!near.length) continue;
+        const v = r.pick(near); v.k = 'ice'; v.hp = 2; cells.push({ ...v, from: [f.x, f.y, f.z] });
+      }
+      if (cells.length) steps.push({ t: 'freeze', cells });
+    }
+    // flicker blocks switch off and on together; a full layer is sliced the moment its lights come back
+    if (c.flickEvery && this.moves % c.flickEvery === 0) {
+      this.dark = !this.dark; const was = this.clears, all = this.grid.filter((v) => v?.k === 'flick');
+      for (const v of all) v.off = this.dark;
+      if (all.length) { steps.push({ t: 'flick', on: !this.dark, ids: all.map((v) => v.id) }); if (!this.dark) again(was); }
     }
     // endless modes: after a few levels loose blobs drip into the cube, more often and more at once as levels go up
     if (c.ramp && this.level >= c.dripFrom && this.moves % Math.max(2, c.dripEvery - Math.floor(this.level / 2)) === 0) {

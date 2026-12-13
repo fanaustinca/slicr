@@ -17,10 +17,11 @@ class Water {
     this.mat = new THREE.ShaderMaterial({ vertexShader: FS, depthTest: false, uniforms: { t: { value: null }, px: { value: new THREE.Vector2(1 / 256, 1 / 160) }, asp: { value: 1 }, d: { value: this.drops } },
       fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float asp; uniform vec4 d[8]; void main(){ vec2 c=texture2D(t,vUv).xy; float s=texture2D(t,vUv+vec2(px.x,0.)).x+texture2D(t,vUv-vec2(px.x,0.)).x+texture2D(t,vUv+vec2(0.,px.y)).x+texture2D(t,vUv-vec2(0.,px.y)).x; float h=(s*.5-c.y)*.982;
         for(int i=0;i<8;i++){ vec2 q=(vUv-d[i].xy)*vec2(asp,1.); h+=d[i].w*exp(-dot(q,q)/(d[i].z*d[i].z)); } gl_FragColor=vec4(clamp(h,-3.,3.),c.x,0.,1.); }` });
-    this.scene = new THREE.Scene(); this.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat)); this.cam = new THREE.Camera(); this.acc = 0;
+    this.scene = new THREE.Scene(); this.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat)); this.cam = new THREE.Camera(); this.acc = 0; this.calm = 0;
   }
-  drop(x, y, r, f) { if (this.queue.length < 40) this.queue.push([x, y, r, f]); }
+  drop(x, y, r, f) { this.calm = 0; if (this.queue.length < 40) this.queue.push([x, y, r, f]); }
   step(dt, asp) {
+    if ((this.calm += dt) > 7) return; // the last ripple has died away: nothing to simulate
     this.acc = Math.min(this.acc + dt, 0.05);
     while (this.acc >= 1 / 60) {
       this.acc -= 1 / 60;
@@ -34,11 +35,11 @@ class Water {
 
 const FINAL = {
   uniforms: {
-    tDiffuse: { value: null }, tWater: { value: null }, uWater: { value: 0 }, uTime: { value: 0 }, uAsp: { value: 1 }, uCA: { value: 0 }, uFlash: { value: new THREE.Vector4(1, 1, 1, 0) },
+    tDiffuse: { value: null }, tWater: { value: null }, uWater: { value: 0 }, uCalm: { value: new THREE.Vector4(0.5, 0.5, 0.3, 0.3) }, uTime: { value: 0 }, uAsp: { value: 1 }, uCA: { value: 0 }, uFlash: { value: new THREE.Vector4(1, 1, 1, 0) },
     uShock: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uVig: { value: 0.4 }, uDesat: { value: 0 }, uSurge: { value: 0 }, uExp: { value: 1 }, uPx: { value: new THREE.Vector2() },
   },
   vertexShader: FS,
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse,tWater; uniform float uWater,uTime,uAsp,uCA,uVig,uDesat,uSurge,uExp; uniform vec4 uFlash; uniform vec4 uShock[4]; uniform vec2 uPx;
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse,tWater; uniform float uWater,uTime,uAsp,uCA,uVig,uDesat,uSurge,uExp; uniform vec4 uFlash,uCalm; uniform vec4 uShock[4]; uniform vec2 uPx;
   float lu(vec3 c){ float l=dot(c,vec3(.3,.59,.11)); return l/(1.+l); }
   // edge smoothing (FXAA): blends along an edge where brightness jumps
   vec3 smoothed(vec2 p){ vec3 m=texture2D(tDiffuse,p).rgb; if(uPx.x<=0.) return m; float nw=lu(texture2D(tDiffuse,p-uPx).rgb),ne=lu(texture2D(tDiffuse,p+vec2(uPx.x,-uPx.y)).rgb),sw=lu(texture2D(tDiffuse,p+vec2(-uPx.x,uPx.y)).rgb),se=lu(texture2D(tDiffuse,p+uPx).rgb),l=lu(m); float lo=min(l,min(min(nw,ne),min(sw,se))),hi=max(l,max(max(nw,ne),max(sw,se))); if(hi-lo<max(.025,hi*.10)) return m;
@@ -46,9 +47,9 @@ const FINAL = {
   vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
   float hh(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
   void main(){ vec2 uv=vUv; vec2 asp=vec2(uAsp,1.); float spec=0.; float ca=uCA;
-    if(uWater>.001){ vec2 e=vec2(1./256.,1./160.); float l=texture2D(tWater,uv-vec2(e.x,0.)).x,r=texture2D(tWater,uv+vec2(e.x,0.)).x,d=texture2D(tWater,uv-vec2(0.,e.y)).x,u=texture2D(tWater,uv+vec2(0.,e.y)).x; vec2 g=vec2(r-l,u-d);
-      uv+=g*.030*uWater; spec=clamp(dot(g,normalize(vec2(-.5,.8)))*1.4,-.15,.8)*uWater;
-      uv+=vec2(sin(vUv.y*9.+uTime*1.1)+.5*sin(vUv.y*21.-uTime*1.7),cos(vUv.x*8.+uTime*.9))*.0011*uWater; }
+    if(uWater>.001){ vec2 cq=(uv-uCalm.xy)/uCalm.zw; float wv=uWater*mix(.10,1.,smoothstep(.75,1.7,length(cq))); /* the water stays flat over the cube */ vec2 e=vec2(1./256.,1./160.); float l=texture2D(tWater,uv-vec2(e.x,0.)).x,r=texture2D(tWater,uv+vec2(e.x,0.)).x,d=texture2D(tWater,uv-vec2(0.,e.y)).x,u=texture2D(tWater,uv+vec2(0.,e.y)).x; vec2 g=vec2(r-l,u-d);
+      uv+=clamp(g*.030,-.02,.02)*wv; spec=clamp(dot(g,normalize(vec2(-.5,.8))),-.12,.30)*wv;
+      uv+=vec2(sin(vUv.y*9.+uTime*1.1)+.5*sin(vUv.y*21.-uTime*1.7),cos(vUv.x*8.+uTime*.9))*.0011*wv; }
     for(int i=0;i<4;i++){ vec4 s=uShock[i]; if(s.w<=0.) continue; vec2 q=(vUv-s.xy)*asp; float L=length(q); float k=(L-s.z)/.07; float f=exp(-k*k)*s.w; uv-=q/max(L,.001)/asp*f*.035; ca+=f*.006; }
     vec2 cd=(uv-.5)*ca; vec3 c=smoothed(uv); if(ca>.0004) c.rb=vec2(texture2D(tDiffuse,uv+cd).r,texture2D(tDiffuse,uv-cd).b);
     c=spec>0.?c+spec*vec3(.35,.75,.8)*.45:c*(1.+spec*2.2);
@@ -160,7 +161,7 @@ export class Stage {
     this.renderer.setRenderTarget(null);
     const bu = this.bg.material.uniforms; bu.a.value = this.bgRT[0].texture; bu.b.value = this.bgRT[1].texture; bu.k.value = this.bgMix;
     if (this.waterAmt > 0.01) { this.water.step(dt, this.w / this.h); u.tWater.value = this.water.a.texture; }
-    u.uWater.value = this.waterAmt; u.uTime.value = t;
+    u.uWater.value = this.waterAmt; u.uTime.value = t; { const R = this.rect; if (R) u.uCalm.value.set((R.x + R.w / 2) / this.w, 1 - (R.y + R.h / 2) / this.h, Math.min(R.w, R.h * 1.15) / 2 / this.w, R.h / 2 / this.h); }
     this.shocks = this.shocks.filter((s) => (s.r += dt * s.speed) < 1.5);
     u.uShock.value.forEach((v, i) => { const s = this.shocks[i]; if (s) v.set(s.x, s.y, s.r, s.a * Math.max(0, 1 - s.r / 1.4)); else v.w = 0; });
     this.ca *= Math.exp(-dt * 5); u.uCA.value = this.ca * 0.02; this.flash *= Math.exp(-dt * 9); u.uFlash.value.set(this.flashCol.r, this.flashCol.g, this.flashCol.b, Math.min(0.6, this.flash));

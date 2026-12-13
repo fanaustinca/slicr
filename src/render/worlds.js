@@ -6,17 +6,23 @@ import { NOISE } from './glsl.js';
 import { LOOK } from './blocks.js';
 import { P } from './fx.js';
 import { emberBg, clockBg, xmasBg, newyearBg, buildEmber, buildClock, buildXmas, buildNewYear } from './worlds2.js';
+import { dunesBg, stormBg, glowBg, voltBg, auroraBg, buildDunes, buildStorm, buildGlow, buildVolt, buildAurora } from './worlds3.js';
 
 const cols = (...a) => a.map((c) => new THREE.Color(c));
 export const THEMES = {
   classic: { look: LOOK.glass, colors: cols('#1d6bff', '#08b8ac', '#35c24c', '#ffb31f', '#ff7a1c', '#ec3318', '#4a46ee'), env: ['#8fc4ff', '#1b3a66', '#050b18'], accent: '#6fc3ff', key: '#fff1dc', hemi: ['#9cc8ff', '#16243a'], water: 0, bloom: 0.42 },
   forest: { look: LOOK.amber, colors: cols('#1c9e55', '#f39a12', '#83b81d', '#128f7e', '#e0651a', '#cf3414', '#2f8fd6'), env: ['#ffe9a8', '#3c6a3c', '#0d1c10'], accent: '#c8f07a', key: '#ffe2a0', hemi: ['#d8f0b0', '#1c2a16'], water: 0, bloom: 0.4 },
-  ocean: { look: LOOK.liquid, colors: cols('#0f7dff', '#08c9d2', '#26d88c', '#ff7038', '#ffc23c', '#2c48ea', '#8fd92c'), env: ['#7fd6e6', '#0e5578', '#021a33'], accent: '#7df3ff', key: '#c8f6ff', hemi: ['#5fb4cc', '#0a3350'], water: 1, caustic: 0.11, bloom: 0.45 },
+  ocean: { look: LOOK.liquid, colors: cols('#0c66dc', '#0899a8', '#1fa76c', '#e0562a', '#e0a02c', '#3a3fd0', '#7ab024'), env: ['#5aa6bc', '#0d4666', '#021a33'], soft: 0.45, accent: '#7df3ff', key: '#c8f6ff', hemi: ['#5fb4cc', '#0a3350'], water: 0.6, caustic: 0.02, bloom: 0.24 },
   space: { look: LOOK.galaxy, colors: cols('#1f6dff', '#10cdfb', '#26e07c', '#ffbc1f', '#ff6420', '#6b4dff', '#a9c0ee'), env: ['#7fb0cf', '#16284e', '#02030c'], accent: '#8fb2ff', key: '#dfe8ff', hemi: ['#7f9cff', '#0a0c20'], water: 0, bloom: 0.6 },
   ember: { look: LOOK.lava, colors: cols('#ff7a1c', '#ffc02a', '#d9301a', '#2f9ac0', '#8f9c2c', '#e9d9a8', '#4f66d8'), env: ['#ffb27a', '#5a2420', '#120a10'], accent: '#ffa04a', key: '#ffc08a', hemi: ['#ff9a5a', '#2a1418'], water: 0, bloom: 0.42 },
   clock: { look: LOOK.clockwork, colors: cols('#f0a020', '#0fb39c', '#d8560f', '#2f8ce8', '#7cba1e', '#c9a25a', '#c42c12'), env: ['#ffe6b0', '#2c5f60', '#08191d'], accent: '#ffd27a', soft: 0.55, key: '#ffe4b4', hemi: ['#ffe0a8', '#123238'], water: 0, bloom: 0.4 },
   xmas: { look: LOOK.snowglobe, colors: cols('#e02c1c', '#189c4c', '#f2b22a', '#2f86ee', '#0f9c94', '#ff7a24', '#8fb8e8'), env: ['#9cc0ea', '#204a80', '#07142c'], accent: '#a8dcff', soft: 0.55, key: '#cfe0ff', hemi: ['#6f9ce0', '#14244a'], water: 0, bloom: 0.36 },
   newyear: { look: LOOK.firework, colors: cols('#2468ff', '#ffc030', '#12c4d6', '#48d468', '#ff6c24', '#6858f4', '#b8c8f0'), env: ['#a8c4ff', '#22386e', '#040818'], accent: '#ffd680', soft: 0.55, key: '#ffeccc', hemi: ['#88a8ff', '#141c40'], water: 0, bloom: 0.45 },
+  dunes: { look: LOOK.sandart, colors: cols('#e08a24', '#1b86b4', '#c43f18', '#2f9a5a', '#f0bc3c', '#2c58cc', '#a8622a'), env: ['#ffd9a0', '#70452a', '#24150f'], accent: '#ffcf70', soft: 0.5, key: '#ffe0ac', hemi: ['#ffd09a', '#3a1f14'], water: 0, bloom: 0.3 },
+  storm: { look: LOOK.stormglass, colors: cols('#2f72f0', '#f0b628', '#1fb0c4', '#8fa4cc', '#e86e24', '#5458e0', '#3cb470'), env: ['#b0c8e4', '#2c3c5c', '#0a101e'], accent: '#a8d4ff', soft: 0.5, key: '#e4eeff', hemi: ['#8fa8cc', '#1a2236'], water: 0, bloom: 0.32 },
+  glow: { look: LOOK.glowcap, colors: cols('#12b890', '#f0942a', '#2f78f0', '#6cc83c', '#e0551f', '#1898cc', '#d4cc50'), env: ['#7fe8d0', '#12403e', '#030f12'], accent: '#7dffd0', soft: 0.45, key: '#d8fff0', hemi: ['#5fc8b0', '#0a2028'], water: 0, bloom: 0.36 },
+  volt: { look: LOOK.circuit, colors: cols('#16a8f4', '#ffb81c', '#26d484', '#ff641c', '#3f62ff', '#b8c8f0', '#12c8bc'), env: ['#7fb8ff', '#1a2a58', '#04060f'], accent: '#5fe0ff', soft: 0.45, key: '#dceaff', hemi: ['#6f94e0', '#0c1430'], water: 0, bloom: 0.36 },
+  aurora: { look: LOOK.northern, colors: cols('#22c48a', '#2b86f0', '#e8ac34', '#16b4cc', '#6672f0', '#e8682c', '#a0ccec'), env: ['#b8f0e0', '#1c4a68', '#06121f'], accent: '#9dffd8', soft: 0.5, key: '#dcfff4', hemi: ['#8fd0d8', '#10283c'], water: 0, bloom: 0.34 },
 };
 
 const VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
@@ -163,7 +169,7 @@ function buildForest(root, time) {
 
 function buildOcean(root, time) {
   const r = rng(23), parts = [], flex = [];
-  root.add(new THREE.Mesh(island(3.9, 3.0, (c, k, n, ny) => { if (k < 0.11 + n * 0.04) c.set(n > 0.2 ? '#d9b878' : '#bd9a5c'); else { c.set(n > 0.2 ? '#3f6f80' : '#274b60'); if (n > 0.7) c.set('#e0783a'); if (n < -0.7) c.set('#2fa58c'); } }), std({ roughness: 0.95 })));
+  root.add(new THREE.Mesh(island(3.9, 3.0, (c, k, n, ny) => { if (k < 0.11 + n * 0.04) c.set(n > 0.2 ? '#a88c58' : '#8c7144'); else { c.set(n > 0.2 ? '#3f6f80' : '#274b60'); if (n > 0.7) c.set('#e0783a'); if (n < -0.7) c.set('#2fa58c'); } }), std({ roughness: 0.95 })));
   const branch = (o, dir, len, rad, depth, hex) => { const e = o.clone().addScaledVector(dir, len); const c = new THREE.CatmullRomCurve3([o, o.clone().lerp(e, 0.5).add(V((r() - 0.5) * 0.08, 0, (r() - 0.5) * 0.08)), e]); parts.push(solid(new THREE.TubeGeometry(c, 6, rad, 7), hex, 0.3)); const tip = new THREE.SphereGeometry(rad * 1.25, 7, 6); tip.translate(e.x, e.y, e.z); parts.push(solid(tip, depth ? hex : '#fff0d8', 0.1)); if (depth) for (let i = 0; i < 3; i++) branch(e, dir.clone().add(V((r() - 0.5) * 1.5, 0.35, (r() - 0.5) * 1.5)).normalize(), len * 0.72, rad * 0.72, depth - 1, hex); };
   const cc = ['#ff7a3c', '#ffb02e', '#e8503a', '#22c3a6', '#ff9560', '#f2d05a'];
   for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.28 + r() * 0.3, d = 3.0 + r() * 0.6; branch(V(Math.cos(a) * d, -0.05, Math.sin(a) * d), V((r() - 0.5) * 0.4, 1, (r() - 0.5) * 0.4).normalize(), 0.22 + r() * 0.16, 0.055, 2, cc[i % 6]); }
@@ -219,7 +225,7 @@ function buildSpace(root) {
 export class Worlds {
   constructor(stage, fx) {
     this.stage = stage; this.fx = fx; this.time = stage.shared.uTime; this.made = {}; this.id = null; this.pal = 0; this.palT = 0; this.scale = 1;
-    this.builders = { classic: [classicBg, buildClassic], forest: [forestBg, (r) => buildForest(r, this.time)], ocean: [oceanBg, (r) => buildOcean(r, this.time)], space: [spaceBg, buildSpace], ember: [emberBg, (r) => buildEmber(r, this.time)], clock: [clockBg, buildClock], xmas: [xmasBg, buildXmas], newyear: [newyearBg, buildNewYear] };
+    this.builders = { classic: [classicBg, buildClassic], forest: [forestBg, (r) => buildForest(r, this.time)], ocean: [oceanBg, (r) => buildOcean(r, this.time)], space: [spaceBg, buildSpace], ember: [emberBg, (r) => buildEmber(r, this.time)], clock: [clockBg, buildClock], xmas: [xmasBg, buildXmas], newyear: [newyearBg, buildNewYear], dunes: [dunesBg, buildDunes], storm: [stormBg, buildStorm], glow: [glowBg, buildGlow], volt: [voltBg, buildVolt], aurora: [auroraBg, buildAurora] };
   }
   get(id) {
     if (!this.made[id]) { const [bg, build] = this.builders[id], root = new THREE.Group(); root.visible = false; this.stage.scene.add(root); this.made[id] = { bg: bg(), root, update: build(root), grow: 0 }; }

@@ -78,11 +78,11 @@ export const newyearBg = () => bgMat(`void main(){ vec2 p=vec2((vUv.x-.5)*uAsp,v
   gl_FragColor=vec4(c*(1.+uEnergy*.30),1.); }`, ['#030716', '#12265e', '#3d7be8', '#ffd27a']);
 
 // ---------------------------------------------------------------- shared props
-const mat = (o) => new THREE.MeshStandardMaterial(o);
-const place = (g, x, y, z) => { g.translate(x, y, z); return g; };
-const merged = (parts, m) => { const q = new THREE.Mesh(mergeGeometries(parts), m); return q; };
+export const mat = (o) => new THREE.MeshStandardMaterial(o);
+export const place = (g, x, y, z) => { g.translate(x, y, z); return g; };
+export const merged = (parts, m) => { const q = new THREE.Mesh(mergeGeometries(parts), m); return q; };
 /** Twinkling fairy lights: one instanced sphere per bulb, each on its own rhythm. */
-function bulbs(root, pts, colors, size = 0.05) {
+export function bulbs(root, pts, colors, size = 0.05) {
   const m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial(), pts.length), mx = new THREE.Matrix4(), c = new THREE.Color(), base = pts.map((_, i) => new THREE.Color(colors[i % colors.length])); m.frustumCulled = false; root.add(m);
   pts.forEach((p, i) => { m.setMatrixAt(i, mx.makeScale(size, size, size).setPosition(...p)); m.setColorAt(i, base[i]); });
   return (t, beat) => { for (let i = 0; i < pts.length; i++) m.setColorAt(i, c.copy(base[i]).multiplyScalar(0.55 + 0.5 * Math.sin(t * 2.6 + i * 2.1) ** 2 + beat * 0.5)); m.instanceColor.needsUpdate = true; };

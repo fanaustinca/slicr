@@ -7,8 +7,9 @@ import { SHAPES } from '../core/pieces.js';
 import { isFilled } from '../core/game.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const SPECIAL = { magma: 1, gear: 1, gift: 1, rocket: 1 }, TIP = [['x', 1], ['z', 3], ['x', 3], ['z', 1]], ROLL = [['z', 3], ['x', 3], ['z', 1], ['x', 1]];
-const WHITE = new THREE.Color(1, 1, 1), GOLD = new THREE.Color('#ffb52a'), ICE = new THREE.Color('#bfe9ff'), FIRE = new THREE.Color('#ff7a1e'), LEAF = new THREE.Color('#8fd048'), BRASS = new THREE.Color('#f0b04a'), SNOW = new THREE.Color('#dff1ff');
+const SPECIAL = { magma: 1, gear: 1, gift: 1, rocket: 1, hour: 1, storm: 1, spore: 1, flick: 1, frost: 1 }, TIP = [['x', 1], ['z', 3], ['x', 3], ['z', 1]], ROLL = [['z', 3], ['x', 3], ['z', 1], ['x', 1]];
+const WHITE = new THREE.Color(1, 1, 1), GOLD = new THREE.Color('#ffb52a'), ICE = new THREE.Color('#bfe9ff'), FIRE = new THREE.Color('#ff7a1e'), LEAF = new THREE.Color('#8fd048'), BRASS = new THREE.Color('#f0b04a'), SNOW = new THREE.Color('#dff1ff'), SAND = new THREE.Color('#f0a840'), VOLT = new THREE.Color('#8fd0ff'), CAP = new THREE.Color('#ff9a3c'), MINT = new THREE.Color('#6dffc4'), LAMP = new THREE.Color('#3fd0ff'), FROST = new THREE.Color('#7fd0ff');
+const KCOL = { ice: ICE, star: GOLD, bubble: ICE, bomb: FIRE, magma: FIRE, gear: BRASS, rocket: GOLD, hour: SAND, storm: VOLT, spore: CAP, flick: LAMP, frost: FROST };
 const PARTY = ['#4db8ff', '#ffc23a', '#49e08c', '#ffffff', '#ff8a3a', '#6f8cff'].map((c) => new THREE.Color(c));
 const GEMC = ['#5fe3ff', '#ffc93a', '#6dff9a', '#ff9a4a'].map((c) => new THREE.Color(c));
 
@@ -36,7 +37,7 @@ export class BoardView {
     const vis = this.wholeT ? g.h : Math.min(g.h, Math.max(3, top + 2)); this.stage.box = { n: g.n, h: vis + (vis > 1 ? this.gapT * 0.8 : 0), pad: 0.06 };
   }
   add(c) {
-    const e = { id: c.id, k: c.k, c: c.c, gem: c.gem, hp: c.hp, x: c.x, y: c.y, z: c.z, px: c.x, py: c.y, pz: c.z, ox: 0, oy: 0, oz: 0, s: 1, sq: 0, sv: 0, flash: 0, glow: 0, seed: (c.id * 0.6180339) % 1, delay: 0, vy: 0, falling: 0 };
+    const e = { id: c.id, k: c.k, c: c.c, gem: c.gem, hp: c.hp, x: c.x, y: c.y, z: c.z, px: c.x, py: c.y, pz: c.z, ox: 0, oy: 0, oz: 0, s: 1, sq: 0, sv: 0, flash: 0, glow: 0, seed: (c.id * 0.6180339) % 1, t: c.t, t0: c.t0, off: !!c.off, lv: c.off ? 0 : 1, delay: 0, vy: 0, falling: 0 };
     this.ents.set(c.id, e); return e;
   }
   // ---------------------------------------------------------- coordinates
@@ -101,7 +102,7 @@ export class BoardView {
   get idle() { return !this.queue.length && this.busy <= 0; }
   snd(fn) { if (!this.silent) fn(this.audio); }
   popup(txt, x, y, z, cls, d) { if (this.silent) return; const p = this.stage.project(...this.world(x, y, z)); this.hud.popup(txt, p.x, p.y, cls, d); }
-  boomCol(c) { return c.k === 'ice' ? ICE : c.k === 'star' ? GOLD : c.k === 'bubble' ? ICE : c.k === 'bomb' || c.k === 'magma' ? FIRE : c.k === 'gear' ? BRASS : c.k === 'rocket' ? GOLD : this.col(c.c); }
+  boomCol(c) { return KCOL[c.k] || this.col(c.c); }
 
   run(s) {
     const { fx, stage, audio } = this, M = this.motion, g = this.game, W = this.worlds.id;
@@ -117,10 +118,11 @@ export class BoardView {
         const y = s.cells[0].y; let full = 0; for (const [x, z] of g.layer(y)) if (g.at(x, y, z)) full++;
         fx.after(s.from ? 0.07 : 0.2, () => {
           this.snd((a) => a.place(Math.min(1, full / g.area), (cx - this.c) / g.n * 0.8, s.cells.length));
+          if (!this.silent) { this.hud.buzz?.(12); const left = Math.min(...[...new Set(s.cells.map((c) => c.y))].map((ly) => { const k = [...g.layer(ly)].filter(([, , c]) => !isFilled(c)).length; return k || 99; })); if (left <= 2 && !this.queue.some((q) => q.t === 'clear') && !g.over) this.audio.almost(left); }
           stage.kick = Math.max(stage.kick, 0.12 + s.cells.length * 0.03); stage.shake = Math.max(stage.shake, (0.07 + s.cells.length * 0.018) * M);
           for (const c of s.cells) { const [wx, wy, wz] = this.world(c.x, c.y, c.z), col = this.boomCol(c); fx.burst(wx, wy - 0.45, wz, col, { n: 4, speed: 2.6, size: 0.09, g: 5, up: 1.4, life: 0.45 }); if (W === 'ocean') fx.burst(wx, wy, wz, ICE, { n: 2, speed: 1, type: P.bubble, size: 0.14, g: -2, life: 0.9 }); }
           const [wx, wy, wz] = this.world(cx, y, cz); fx.ring(wx, wy - 0.47, wz, 1.2 + s.cells.length * 0.22, this.col(s.cells[0].c), 0.42, 0.75);
-          if (W === 'ocean') { const p = stage.project(wx, wy, wz); stage.water.drop(p.x / stage.w, 1 - p.y / stage.h, 0.045, 0.75); }
+          if (W === 'ocean') { const p = stage.project(wx, wy, wz); stage.water.drop(p.x / stage.w, 1 - p.y / stage.h, 0.045, 0.5); }
           for (const e of this.ents.values()) { const d = Math.hypot(e.x - cx, e.z - cz) + Math.abs(e.y - y) * 1.5; if (d < 3.5) e.sv -= 3.2 * Math.exp(-d * 0.9); }
         });
         this.hud.scored?.(s.pts); this.hud.refresh?.();
@@ -150,6 +152,17 @@ export class BoardView {
         for (const m of s.moves) { const e = this.ents.get(m.id); if (!e) continue; e.x = m.x; e.z = m.z; e.turn = 1; }
         const Y = this.elev(s.y) + 0.06; fx.ring(0, Y, 0, g.n * 1.1, BRASS, 0.6, 0.8); this.snd((a) => a.sfx('ratchet', { gain: 0.6, rate: 0.9 + s.y * 0.06 })); this.hud.refresh?.(); return 0.5;
       }
+      case 'bolt': { // lightning leaves the sliced storm block and lands on every gap it fills
+        const [x0, y0, z0] = this.world(s.from.x, s.y, s.from.z), top = y0 + 3.4;
+        s.cells.forEach((c, i) => { const e = this.add(c), [wx, wy, wz] = this.world(c.x, c.y, c.z); e.s = 0; e.delay = 0.1 + i * 0.07; e.flash = 1; fx.after(0.1 + i * 0.07, () => {
+          let px = x0, py = top, pz = z0; const N = 9; for (let k = 1; k <= N; k++) { const u = k / N, j = k === N ? 0 : 0.38, x = x0 + (wx - x0) * u + (Math.random() - 0.5) * j, y = top + (wy - top) * u, z = z0 + (wz - z0) * u + (Math.random() - 0.5) * j; for (let q = 0; q < 5; q++) { const v = q / 5; fx.part({ x: px + (x - px) * v, y: py + (y - py) * v, z: pz + (z - pz) * v, type: P.glow, s: 0.22 - 0.1 * u, life: 0.28 + Math.random() * 0.14, r: 0.75, gr: 0.9, b: 1 }); } px = x; py = y; pz = z; }
+          fx.burst(wx, wy, wz, VOLT, { n: 12, speed: 4.5, type: P.spark, size: 0.1, g: 5, life: 0.5 }); fx.ring(wx, wy - 0.4, wz, 1.5, VOLT, 0.35, 0.6); this.snd((a) => a.sfx('zapfill', { gain: 0.42, rate: 0.94 + i * 0.11 })); }); });
+        stage.shake = Math.max(stage.shake, 0.22 * M); const c = s.cells[0]; this.popup(`Lightning +${s.cells.length}`, c.x, c.y, c.z, 'small'); this.hud.refresh?.(); return 0.42;
+      }
+      case 'crumble': { for (const c of s.cells) { this.ents.delete(c.id); const [wx, wy, wz] = this.world(c.x, c.y, c.z); fx.burst(wx, wy, wz, SAND, { n: 26, speed: 2.2, size: 0.13, g: 9, life: 1 }); for (let i = 0; i < 4; i++) fx.part({ x: wx, y: wy - 0.2, z: wz, vx: (Math.random() - 0.5), vy: 0.4, vz: (Math.random() - 0.5), type: P.smoke, s: 0.9, life: 0.9, r: 0.5, gr: 0.36, b: 0.2, grow: 1.2, drag: 2, a: 0.6 }); } this.snd((a) => a.sfx('crumble', { gain: 0.55 })); const c = s.cells[0]; this.popup('Time ran out', c.x, c.y, c.z, 'small'); this.hud.refresh?.(); return 0.2; }
+      case 'sprout': { for (const c of s.cells) { const e = this.add(c), [wx, wy, wz] = this.world(c.x, c.y, c.z), [ax, , az] = this.world(...c.from); e.s = 0; e.grow = 1; e.ox = (ax - wx) * 0.6; e.oz = (az - wz) * 0.6; e.glow = 0.8; fx.burst(wx, wy - 0.2, wz, MINT, { n: 10, speed: 1.5, size: 0.13, g: -0.6, life: 1.1 }); } this.snd((a) => a.sfx('sprout', { gain: 0.5, rate: 0.95 + Math.random() * 0.1 })); this.hud.refresh?.(); return 0.22; }
+      case 'freeze': { for (const c of s.cells) { const e = this.ents.get(c.id); if (!e) continue; e.k = 'ice'; e.hp = 2; e.flash = 0.8; e.sv += 4; const [wx, wy, wz] = this.world(c.x, c.y, c.z), [ax, ay, az] = this.world(...c.from); for (let i = 0; i < 9; i++) fx.part({ x: ax, y: ay + 0.3, z: az, vx: (wx - ax) * 2.6 + (Math.random() - 0.5), vy: 1 + Math.random(), vz: (wz - az) * 2.6 + (Math.random() - 0.5), type: P.star, s: 0.22, g: 3, life: 0.6, r: 0.7, gr: 0.92, b: 1, vr: 2 }); } this.snd((a) => a.sfx('freeze', { gain: 0.5 })); this.hud.refresh?.(); return 0.26; }
+      case 'flick': { for (const id of s.ids) { const e = this.ents.get(id); if (!e) continue; e.off = !s.on; e.sv += s.on ? 3 : -2; if (s.on) { e.glow = 0.5; const [wx, wy, wz] = this.world(e.x, e.y, e.z); fx.ring(wx, wy - 0.4, wz, 1.3, LAMP, 0.35, 0.5); } } this.snd((a) => a.sfx(s.on ? 'lampon' : 'lampoff', { gain: 0.42 })); this.hud.refresh?.(); return 0.18; }
       case 'swallow': {
         const e = this.ents.get(s.block.id), h = this.ents.get(s.hole.id); if (h) { h.hp = s.hole.hp; h.pulse = 1; }
         if (e) { e.suck = { x: s.hole.x, y: s.hole.y, z: s.hole.z, t: 0 }; const [wx, wy, wz] = this.world(s.hole.x, s.hole.y, s.hole.z), c = this.col(e.c); for (let i = 0; i < 16; i++) { const a = Math.random() * 6.28; fx.part({ x: wx + Math.cos(a) * 1.1, y: wy + Math.random() * 0.6, z: wz + Math.sin(a) * 1.1, type: P.glow, s: 0.2, life: 0.5, r: c.r, gr: c.g, b: c.b, to: { x: wx, y: wy, z: wz }, hold: 1 }); } const p = stage.project(wx, wy, wz); stage.shocks.push({ x: p.x / stage.w, y: 1 - p.y / stage.h, r: 0.05, a: -0.8, speed: 0.25 }); }
@@ -197,22 +210,27 @@ export class BoardView {
         if (W === 'clock' && Math.random() < 0.6) fx.burst(wx, wy, wz, BRASS, { n: 3, speed: 5, type: P.spark, size: 0.12, g: 9, life: 0.8 });
         if (W === 'xmas') fx.burst(wx, wy, wz, SNOW, { n: 4, speed: 3, size: 0.17, g: 2, life: 1.3 });
         if (W === 'newyear') fx.burst(wx, wy, wz, PARTY[(r.x + r.z) % 6], { n: 4, speed: 6, type: P.star, size: 0.26, g: 4, life: 1 });
+        if (W === 'dunes') fx.burst(wx, wy, wz, SAND, { n: 4, speed: 2.6, size: 0.12, g: 8, life: 0.9 });
+        if (W === 'storm') fx.burst(wx, wy, wz, VOLT, { n: 3, speed: 5.5, type: P.spark, size: 0.1, g: 3, life: 0.7 });
+        if (W === 'glow') fx.burst(wx, wy, wz, Math.random() < 0.3 ? CAP : MINT, { n: 3, speed: 1.8, size: 0.15, g: -0.8, life: 1.6 });
+        if (W === 'volt') fx.burst(wx, wy, wz, LAMP, { n: 3, speed: 6, type: P.spark, size: 0.1, g: 0, life: 0.6 });
+        if (W === 'aurora') fx.burst(wx, wy, wz, Math.random() < 0.5 ? MINT : SNOW, { n: 3, speed: 2.4, type: P.star, size: 0.24, g: 0.6, life: 1.3 });
         if (W === 'space' && Math.random() < 0.6) fx.burst(wx, wy, wz, WHITE, { n: 2, speed: 4, type: P.star, size: 0.34, g: 0, life: 1 });
       }
       s.removed.filter((r) => r.gem).forEach((r, i) => fx.after(i * 0.06, () => this.gemFly(r, i)));
       for (const r of s.cracked) { const e = this.ents.get(r.id); if (e) { e.hp = r.hp; e.flash = 0.9; e.sv += 6; } const [wx, wy, wz] = this.world(r.x, r.y, r.z); fx.shatter(wx, wy + 0.3, wz, ICE, { n: 5, speed: 2.6 }); }
       if (s.cracked.length) this.snd((a) => a.sfx('crack', { gain: 0.75 }));
       s.vines.forEach((v) => this.cutVine(v));
-      for (const y of s.layers) { const Y = this.elev(y) + 0.5; fx.ring(0, Y, 0, g.n * 1.5, acc, 0.6); fx.ring(0, Y, 0, g.n * 0.95, WHITE, 0.4, 0.8 * (this.theme.soft || 1)); }
+      for (const y of s.layers) { const Y = this.elev(y) + 0.5; const soft = this.theme.soft || 1; fx.ring(0, Y, 0, g.n * 1.5, acc, 0.6, soft < 1 ? soft * 0.7 : 1); fx.ring(0, Y, 0, g.n * 0.95, WHITE, 0.4, 0.8 * soft * (soft < 1 ? 0.7 : 1)); }
       for (const b of s.bombs) { const [wx, wy, wz] = this.world(b.x, b.y, b.z); fx.burst(wx, wy, wz, FIRE, { n: 50, speed: 10, size: 0.26, g: 4, life: 0.9 }); for (let i = 0; i < 12; i++) fx.part({ x: wx, y: wy, z: wz, vx: (Math.random() - 0.5) * 5, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 5, type: P.smoke, s: 1.3, life: 1.1, r: 0.2, gr: 0.14, b: 0.12, grow: 1.4, drag: 2 }); fx.ring(wx, wy, wz, 4.5, FIRE, 0.6); this.snd((a) => a.sfx('blast', { gain: 0.9 })); }
       s.rockets.forEach((b, i) => fx.after(i * 0.07, () => { // whoosh up the column, then a firework overhead
         const [wx, wy, wz] = this.world(b.x, b.y, b.z), top = this.elev(g.h - 1) + 2.2 + Math.random() * 1.2, col = PARTY[(b.id + i) % PARTY.length]; for (let k = 0; k < 26; k++) { const u = k / 26; fx.after(u * 0.2, () => { fx.part({ x: wx, y: wy + (top - wy) * u, z: wz, vx: (Math.random() - 0.5) * 0.8, vy: -1.5, vz: (Math.random() - 0.5) * 0.8, type: P.glow, s: 0.42, life: 0.55, r: 1, gr: 0.72, b: 0.28 }); }); }
         this.snd((a) => a.sfx('launch', { gain: 0.55, rate: 0.95 + i * 0.06 })); fx.after(0.24, () => { fx.burst(wx, top, wz, col, { n: 70, speed: 7.5, size: 0.2, g: 3.2, life: 1.2 }); fx.burst(wx, top, wz, WHITE, { n: 18, speed: 4, type: P.star, size: 0.4, g: 2, life: 1 }); fx.ring(wx, top, wz, 2.6, col, 0.5, 0.6); this.snd((a) => a.sfx('firework', { gain: 0.6, send: 0.35, rate: 0.9 + Math.random() * 0.25 })); });
       }));
       s.gifts.forEach((b, i) => fx.after(0.05 + i * 0.12, () => { const [wx, wy, wz] = this.world(b.x, b.y, b.z); for (const q of PARTY) fx.burst(wx, wy, wz, q, { n: 7, speed: 5.5, size: 0.16, g: 6, up: 2.5, life: 1 }); fx.burst(wx, wy, wz, GOLD, { n: 10, speed: 3.5, type: P.star, size: 0.4, g: 2, life: 1 }); this.snd((a) => { a.sfx('unwrap', { gain: 0.6 }); a.gem(i); }); this.popup({ points: '+750', surge: 'Surge boost!', hammer: 'Hammer!', prism: 'Filler!', swap: 'Swap!' }[b.got], b.x, b.y + i * 0.6, b.z, 'gold', 1.4); if (!this.silent) this.hud.gift?.(b.got); }));
-      const Y = this.elev(mainY) + 0.5; stage.addShock(0, Y, 0, 0.9 + big * 0.35); stage.shake = Math.max(stage.shake, (0.5 + big * 0.16) * M); stage.kick = 1; stage.ca = Math.max(stage.ca, (0.5 + big * 0.3) * M); stage.flashTo(this.theme.accent, (0.05 + big * 0.035) * (M ? 1 : 0.4)); stage.energy = 1;
-      if (W === 'ocean') for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28, p = stage.project(Math.cos(a) * g.n * 0.6, Y, Math.sin(a) * g.n * 0.6); stage.water.drop(p.x / stage.w, 1 - p.y / stage.h, 0.07, 0.9); }
-      this.snd((a) => { a.clear(g.n, s.full.length); a.combo(s.combo); });
+      const Y = this.elev(mainY) + 0.5; stage.addShock(0, Y, 0, 0.9 + big * 0.35); stage.shake = Math.max(stage.shake, (0.5 + big * 0.16) * M); stage.kick = 1; stage.ca = Math.max(stage.ca, (0.5 + big * 0.3) * M); stage.flashTo(this.theme.accent, (0.05 + big * 0.035) * (M ? 1 : 0.4) * (this.theme.soft || 1)); stage.energy = 1;
+      if (W === 'ocean') for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28, p = stage.project(Math.cos(a) * g.n * 0.6, Y, Math.sin(a) * g.n * 0.6); stage.water.drop(p.x / stage.w, 1 - p.y / stage.h, 0.07, 0.5); }
+      this.snd((a) => { a.clear(g.n, s.full.length); a.combo(s.combo); }); if (!this.silent) this.hud.buzz?.(s.full.length > 1 || s.combo > 2 ? [25, 30, 45] : 35);
       this.hold = 0.055; // hit-stop
       this.popup(`+${s.pts.toLocaleString('en')}`, this.c, mainY, this.c, 'points'); if (!this.silent) this.hud.cleared?.(s); this.hud.refresh?.();
     });
@@ -266,12 +284,13 @@ export class BoardView {
       if (e.k === 'magma' && al > 0.12 && !dead && Math.random() < dt * 2.2) fx.part({ x: wx + (Math.random() - 0.5) * 0.6, y: wy + 0.5, z: wz + (Math.random() - 0.5) * 0.6, vy: 0.9, type: P.glow, s: 0.15, life: 0.8, r: 1, gr: 0.5, b: 0.1 });
       const dd = e.py - this.af, dim = 1 - 0.42 * ss(0, 1, -dd) * (1 - this.whole), grp = dd < -0.5 && this.whole < 0.5 ? 0 : 1;
       if (e.k === 'vine') { if (al > 0.05) { const u = ss(0, 0.9, dd) * (1 - this.whole); extras.vines.push({ iPos: [wx, wy, wz, sc * (1 - u * 0.5)], iFx: [e.seed, dim * (1 - u * 0.55), 1, 0] }); }; continue; }
-      if (e.k === 'hole') { extras.holes.push({ iPos: [wx, wy, wz, 1.7 * sc * (1 + (e.pulse || 0) * 0.25)], iFx: [e.hp, Math.max(0.25, al) * (dd < -0.5 ? 0.6 : 1), 0, 0] }); continue; }
+      if (e.k === 'hole') { extras.holes.push({ iPos: [wx, wy, wz, 1.7 * sc * (1 + (e.pulse || 0) * 0.25)], iFx: [e.hp, Math.max(0.25 * show, al) * (dd < -0.5 ? 0.6 : 1), 0, 0] }); continue; }
       const c = this.col(e.c), hot = fullPreview?.has(Math.round(e.py)) ? 0.35 + 0.25 * Math.sin(this.t * 12 - (e.px + e.pz)) : 0, line = d?.lines?.has(g.i(Math.round(e.px), e.y, Math.round(e.pz))) ? 0.35 : 0, grey = dead * 0.75;
       const S = 0.94 * sc, sy = S * (1 + e.sq), sx = S * (1 - e.sq * 0.5), lum = dim * (1 - dead * 0.35);
       const up = ss(0, 0.9, dd) * (1 - this.whole) * 0.6, acc = this.ac || c;
       const isTool = this.toolCell && this.toolCell.id === e.id;
-      blocks.push({ x: wx, y: wy - (S - sy) * 0.5, z: wz, yaw, sx, sy, sz: sx, seed: e.seed, r: ((c.r * (1 - up) + acc.r * up) * (1 - grey) + 0.12 * grey) * lum, g: ((c.g * (1 - up) + acc.g * up) * (1 - grey) + 0.15 * grey) * lum, b: ((c.b * (1 - up) + acc.b * up) * (1 - grey) + 0.2 * grey) * lum, a: al, look: e.look ?? this.look(e.k, e.hp), glow: e.glow + hot + line + (e.gem ? 0.22 : 0) + beat + (isTool ? 0.7 : 0), flash: e.flash + hot * 0.18 }, grp);
+      let seed = e.seed; if (e.k === 'hour' || e.k === 'flick') { const now = e.k === 'hour' ? (g.at(e.x, e.y, e.z)?.t ?? e.t) / e.t0 : e.off ? 0 : 1; e.lv += (now - e.lv) * (1 - Math.exp(-dt * 9)); seed = clamp(e.lv, 0, 1); }
+      blocks.push({ x: wx, y: wy - (S - sy) * 0.5, z: wz, yaw, sx, sy, sz: sx, seed, r: ((c.r * (1 - up) + acc.r * up) * (1 - grey) + 0.12 * grey) * lum, g: ((c.g * (1 - up) + acc.g * up) * (1 - grey) + 0.15 * grey) * lum, b: ((c.b * (1 - up) + acc.b * up) * (1 - grey) + 0.2 * grey) * lum, a: al, look: e.look ?? this.look(e.k, e.hp), glow: e.glow + hot + line + (e.gem ? 0.22 : 0) + beat + (isTool ? 0.7 : 0), flash: e.flash + hot * 0.18 }, grp);
       if (e.gem && al > 0.12) { const q = GEMC[e.id % 4]; extras.gems.push({ iPos: [wx, wy + 0.02, wz, e.seed * 6], iCol: [q.r * dim, q.g * dim, q.b * dim, sc * (al > 0.5 ? 1 : 0.75)] }); if (Math.random() < dt * 0.45 && !dead) fx.part({ x: wx + (Math.random() - 0.5) * 0.7, y: wy + 0.5, z: wz + (Math.random() - 0.5) * 0.7, vy: 0.4, type: P.star, s: 0.34, life: 0.8, r: q.r, gr: q.g, b: q.b, vr: 2 }); }
       if (e.k === 'bomb' && al > 0.12) { extras.cores.push({ iPos: [wx, wy, wz, sc * (al > 0.5 ? 1 : 0.7)] }); if (Math.random() < dt * 5 && al > 0.5) fx.part({ x: wx, y: wy + 0.45, z: wz, vx: (Math.random() - 0.5), vy: 1.6, vz: (Math.random() - 0.5), type: P.spark, s: 0.08, g: 4, life: 0.4, r: 1, gr: 0.5, b: 0.15 }); }
     }
@@ -289,7 +308,7 @@ export class BoardView {
       for (const c of this.pieceCells(i, dr ? d : null)) {
         const col = this.col(c.c), s = c.s * 0.94 * (dr ? 1 : pop * (1 + hv * 0.08)), m = (usable ? 1 : 0.35) * c.lit, al = (dr ? 0.97 : 1) * show;
         if (s <= 0.004) continue; const bob = dr ? 0 : Math.sin(this.t * 1.8 + i * 1.3) * 0.02 * c.s;
-        blocks.push({ x: c.x, y: c.y + bob, z: c.z, yaw: c.yaw, tilt: c.tilt, sx: s, sy: s, sz: s, seed: c.seed, r: col.r * m, g: col.g * m, b: col.b * m, a: usable ? al : 0.5 * al, look: this.look(c.e.k, c.e.k === 'ice' ? 2 : 1), glow: hv * 0.2 + (g.tray[i].lifeline ? 0.3 + 0.25 * Math.sin(this.t * 5) : 0) + (dr ? 0.08 : 0) + (c.e.gem ? 0.22 : 0) + beat, flash: 0 }, 1);
+        blocks.push({ x: c.x, y: c.y + bob, z: c.z, yaw: c.yaw, tilt: c.tilt, sx: s, sy: s, sz: s, seed: c.e.k === 'hour' ? 1 : c.e.k === 'flick' ? (g.dark ? 0 : 1) : c.seed, r: col.r * m, g: col.g * m, b: col.b * m, a: usable ? al : 0.5 * al, look: this.look(c.e.k, c.e.k === 'ice' ? 2 : 1), glow: hv * 0.2 + (g.tray[i].lifeline ? 0.3 + 0.25 * Math.sin(this.t * 5) : 0) + (dr ? 0.08 : 0) + (c.e.gem ? 0.22 : 0) + beat, flash: 0 }, 1);
         if (g.tray[i].lifeline && Math.random() < dt * 5) fx.part({ x: c.x + (Math.random() - 0.5) * s, y: c.y + (Math.random() - 0.5) * s, z: c.z + (Math.random() - 0.5) * s, vy: 0.3, type: P.star, s: 0.5 * s, life: 0.7, r: 1, gr: 0.82, b: 0.35, vr: 2 });
         if (c.e.gem) { const q = GEMC[i]; extras.gems.push({ iPos: [c.x, c.y + bob, c.z, c.seed * 6], iCol: [q.r, q.g, q.b, s] }); }
         if (c.e.k === 'bomb') extras.cores.push({ iPos: [c.x, c.y + bob, c.z, s] });

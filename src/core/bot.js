@@ -1,7 +1,7 @@
 // Greedy player. Plays the menu demo, proves levels can be won, and sets their move targets.
 import { orientations } from './pieces.js';
 import { isFilled } from './game.js';
-const GOAL_OF = { magma: 'magma', gear: 'gears', gift: 'gifts', rocket: 'rockets' };
+const GOAL_OF = { magma: 'magma', gear: 'gears', gift: 'gifts', rocket: 'rockets', hour: 'hours', storm: 'storms', spore: 'spores', flick: 'flicks', frost: 'frosts' };
 const DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export function rate(g, cells, x, y, z) {

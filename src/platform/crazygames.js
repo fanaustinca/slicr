@@ -4,7 +4,7 @@ import web from './web.js';
 let sdk = null, off = false;
 const safe = (f) => { try { return f(); } catch (e) { console.warn('CrazyGames', e?.message || e); return undefined; } };
 const P = {
-  ...web, name: 'crazygames', ads: true, breakAfter: 7 * 60, startInGame: true,
+  ...web, name: 'crazygames', ads: true, breakAfter: 7 * 60, gap: 210,
   async init() {
     const s = window.CrazyGames?.SDK; if (!s) return;
     const ok = await Promise.race([s.init().then(() => true, () => false), new Promise((r) => setTimeout(r, 8000, false))]);
@@ -18,6 +18,7 @@ const P = {
   loaded() { if (sdk) safe(() => sdk.game.loadingStop()); },
   play() { if (sdk) safe(() => sdk.game.gameplayStart()); },
   stop() { if (sdk) safe(() => sdk.game.gameplayStop()); },
+  progress(n) { if (sdk) safe(() => sdk.game.reportGameCompletedPercentage?.(n)); },
   happy() { if (sdk) safe(() => sdk.game.happytime()); },
   adBreak(onStart) {
     if (!sdk || off) return Promise.resolve();
