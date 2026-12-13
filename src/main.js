@@ -96,7 +96,7 @@ function breather() {
 }
 addEventListener('pointerdown', () => audio.unlock(), { capture: true }); addEventListener('keydown', () => audio.unlock(), { capture: true });
 const btn = (cls, html, fn, label) => { const b = el(`<button class="btn ${cls}" ${label ? `aria-label="${label}"` : ''}>${html}</button>`); b.onclick = () => { click(); fn(); }; return b; };
-function setScreen(name, node) { screen = name; $$('.screen,.sheet,.hud', ui).forEach((n) => n.remove()); hintEl = null; document.body.dataset.s = name; if (node) ui.append(node); layout(); }
+function setScreen(name, node) { screen = name; $$('.screen,.sheet,.hud', ui).forEach((n) => n.remove()); hintEl = null; document.body.dataset.s = name; if (node) ui.append(node); layout(); if (playing && name !== 'play') signal(); }
 function sheet(node, close) { const s = el('<div class="sheet"></div>'); s.append(node); if (close) s.onpointerdown = (e) => { if (e.target === s) { click(); close(); } }; ui.append(s); s.close = () => s.remove(); s.esc = close; $('button.main,button', node)?.focus({ preventScroll: true }); signal(); /* the site hears about the stop at once, not a frame later */ return s; }
 const head = (t, close) => { const h = el(`<div class="head"><h2>${t}</h2></div>`); h.append(btn('ic', I.back, close, 'Back')); return h; };
 
