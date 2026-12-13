@@ -8,6 +8,8 @@ export default {
   resumeBreak: false,  // leaving the pause menu counts as an ad break
   muted: false,        // the site asks for silence
   onmute: null,
+  onback: null,        // set by the game: the phone's back button was pressed
+  leave() {},          // back on the main menu: put the app away
   async init() {},
   get: (k) => localStorage.getItem(k),
   set: (k, v) => localStorage.setItem(k, v),
