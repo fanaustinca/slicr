@@ -75,8 +75,8 @@ float sg=uSurge*pow(.5+.5*sin(vW.x*.9-vW.z*.9+vW.y*1.2-uTime*4.5),3.);
     float bub=0.; for(int i=0;i<3;i++){ vec3 bp=(vec3(h11(vSeed*91.+float(i)*7.1),h11(vSeed*37.+float(i)*3.3),h11(vSeed*53.+float(i)*5.7))-.5)*.6; bp.y+=sin(uTime*.8+float(i)*2.+vSeed*20.)*.03; float t=dot(bp-vL,rd); float d=length(vL+rd*t-bp); bub+=smoothstep(.07,.055,d)*smoothstep(.03,.06,d); }
     c=col*(sss*1.05)+col*core*.35+bub*.35*col+back*col*.18; al=.86; spec=.42;
   } else if(look==2){     // liquid: a half-filled tank with a sloshing surface
-    vec3 wp=vL; float sl=sin(uTime*1.7+vSeed*30.+vW.x*.8)*.05, sz=cos(uTime*1.3+vSeed*17.+vW.z*.8)*.05;
-    float lv=.17+vFx.z*.12+.018*sin(vL.x*14.+uTime*3.)+.012*sin(vL.z*17.-uTime*2.6);
+    vec3 wp=vL; float sl=sin(uTime*.8+vSeed*30.+vW.x*.8)*.03, sz=cos(uTime*.65+vSeed*17.+vW.z*.8)*.03;
+    float lv=.17+vFx.z*.12+.008*sin(vL.x*9.+uTime*1.1)+.006*sin(vL.z*11.-uTime*.9);
     float hs=lv+sl*wp.x*2.+sz*wp.z*2., he=lv+sl*pe.x*2.+sz*pe.z*2.;
     float da=wp.y-hs, db=pe.y-he;
     float wet = da<0. ? (db<0.?1.:clamp(da/(da-db),0.,1.)) : (db<0.?clamp(db/(db-da),0.,1.):0.);

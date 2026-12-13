@@ -28,6 +28,9 @@ await test('the title demo plays silently: no banners or popups over the logo', 
   await until(() => window.__sliced > 0); await new Promise((r) => setTimeout(r, 1200)); assert(await page.evaluate(() => window.__pops === 0), 'demo showed floating text');
 });
 await test('classic: dragging with the mouse places pieces and clears layers', async () => {
+  // the very first game: one click on either button starts playing; after that Classic asks for the difficulty
+  await clickText('Adventure'); await until(() => SLICR.screen === 'play' && SLICR.run.id === 1); await page.evaluate(() => { SLICR.save.stats.games = 0; SLICR.title(); });
+  await clickText('Classic'); await until(() => SLICR.screen === 'play' && SLICR.run.key === 'classic-beginner'); await page.evaluate(() => SLICR.title());
   await clickText('Classic'); await page.waitForSelector('.mode'); await shot(page, 'classic-menu.png'); await page.click('.mode'); await until(() => SLICR.screen === 'play');
   let cleared = false; for (let i = 0; i < 14; i++) { if (!await mouseMove()) break; await synced(); if (await page.evaluate(() => SLICR.run.g.clears > 0)) { cleared = true; if (i > 7) break; } }
   assert(cleared, 'no layer was cleared in 14 moves'); await shot(page, 'classic-play.png');
