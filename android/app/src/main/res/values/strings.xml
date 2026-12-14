@@ -4,4 +4,6 @@
     <string name="title_activity_main">SLICR</string>
     <string name="package_name">com.twothirdsinteractive.slicr</string>
     <string name="custom_url_scheme">com.twothirdsinteractive.slicr</string>
+    <!-- Google's public TEST app id. Replace it, and the ad units in src/platform/admob.js, before a store release. -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
 </resources>

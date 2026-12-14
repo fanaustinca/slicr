@@ -18,6 +18,7 @@ import { SONGS } from './songs.js';
 import { $, $$, el, fmt, I, popup, banner, toast, confetti, countUp } from './ui.js';
 import { makeDev } from './dev.js';
 import platform from './platform/index.js';
+import { REWARDS } from './rewards.js';
 import { save, persist, wipe, addScore, best, worldStars, levelOpen, worldOpen, skinOpen, SKINS, ACH, today } from './save.js';
 
 const ui = $('#ui'); const loading = el('<div class="load"><i></i></div>'); document.body.append(loading);
@@ -79,6 +80,39 @@ async function adBreak(next) {
   await platform.adBreak(() => { audio.hush('ad', true); });
   audio.hush('ad', false); wall.remove(); ad.on = false; next(); signal();
 }
+// ------------------------------------------------------------------ rewarded ads: only where the platform has them, only when the player asks, never in the very first game
+const rewarded = () => platform.rewards && !!run && !run.g.cfg.debut;
+const canEarn = (k) => rewarded() && run.used[k] < REWARDS[k] && platform.rewardReady(k);
+/** Plays an ad the player chose to watch. True once it was watched to the end. */
+async function watchAd(kind) {
+  if (ad.on) return false; const r = run; ad.on = true; signal(); const wall = el('<div class="adwait"></div>'); document.body.append(wall); audio.hush('ad', true);
+  let ok = false; try { ok = await platform.reward(kind); } catch { /* counts as not watched */ }
+  audio.hush('ad', false); wall.remove(); ad.on = false; signal(); if (run !== r) return false; if (ok) r.used[kind]++; else toast('ad', 'No reward this time', 'The ad did not play to the end'); return ok;
+}
+/** Says what the player gets before any ad starts; saying no is just as easy as saying yes. */
+function offer(kind, title, text, label, yes, no = () => {}, cls = '') {
+  const c = el(`<div class="card offer"><h2>${title}</h2><p>${text}</p><div class="acts"></div></div>`), off = () => { s.close(); no(); }, s = sheet(c, off); if (cls) s.classList.add(cls);
+  $('.acts', c).append(btn('gold', `${I.ad} ${label}<small>Watch an ad</small>`, async () => { if (ad.on) return; if (await watchAd(kind)) { s.close(); yes(); } else if (!canEarn(kind)) off(); }), btn('', 'No thanks', off));
+}
+platform.onrewards = () => { if (screen === 'play' && run && !run.g.over) refresh(); };
+function undo() {
+  const g = run?.g; if (!rewarded() || g.over || !g.history.length || !view.idle || view.drag || $('.sheet')) return;
+  if (run.freeUndo > 0) { run.freeUndo--; undoNow(); } else if (canEarn('undo')) offer('undo', 'Undo your last move?', 'It puts your piece back in the tray, and the cube back as it was.', 'Undo', undoNow);
+}
+function undoNow() {
+  const g = run.g, m = g.undo(); if (!m) return; Object.assign(run, { dare: m.dare, dareAt: m.dareAt, lastDare: m.lastDare, stuck: false }); unhint('stuck'); unhint('tool'); $$('.pw').forEach((b) => b.classList.remove('nudge'));
+  view.setGame(g, { intro: false, active: view.active }); if (run.kind !== 'level') worlds.setPalette(g.level - 1); audio.sfx('whoosh', { gain: 0.45, rate: 0.8 }); refresh(); if (!g.anyMove()) hud.step({ t: 'stuck' });
+}
+const POWER = { hammer: ['Hammer', 'It smashes any one block.'], prism: ['Filler', 'It fills any one empty square.'], swap: ['Swap', 'It trades your pieces for three new ones.'] };
+function earnPower(k) { const g = run.g; offer('item', `Get a ${POWER[k][0]}?`, POWER[k][1], `Get 1 ${POWER[k][0]}`, () => { g.grant(k); audio.fanfare(); gain(k); refresh(); }); }
+/** After losing, once per game: carry on for an ad. `end` shows the results as usual. */
+function secondChance(why, end) {
+  const g = run.g, r = run; if (!canEarn('continue')) { end(); return; }
+  offer('continue', 'Keep going?', why === 'moves' ? `Get ${REWARDS.pieces} more pieces to finish this level.` : `Clear the ${REWARDS.layers} fullest layers and carry on from ${fmt(g.score)} points.`, why === 'moves' ? `${REWARDS.pieces} more pieces` : 'Keep going', () => {
+    g.revive(REWARDS.pieces, REWARDS.layers); stage.desatT = 0; r.stuck = false; view.setGame(g, { intro: false, active: view.active }); refresh(); banner('BACK IN', why === 'moves' ? `${REWARDS.pieces} more pieces` : 'Room to breathe', 'gold', 1.6); audio.fanfare(); signal();
+  }, end, 'win');
+}
+
 /**
  * Every start of a game, next level and retry is reported as an ad opportunity. How often one really shows an ad is up to the site: both Poki
  * and CrazyGames keep their own minimum time between ads and ask games not to add one. Only CrazyGames is spared the first start of a visit.
@@ -131,7 +165,7 @@ function settings(inGame) {
   const b = el(`<div class="set"><label>Music<input type="range" min="0" max="1" step=".05" value="${save.set.music}" data-k="music"></label><label>Sound effects<input type="range" min="0" max="1" step=".05" value="${save.set.sfx}" data-k="sfx"></label>
   <label><span>Screen shake<small>Turn off for calmer effects</small></span><input type="checkbox" data-k="motion" ${save.set.motion ? 'checked' : ''}></label>${navigator.vibrate && matchMedia('(pointer:coarse)').matches ? `<label><span>Vibration<small>A little tap when you place and slice</small></span><input type="checkbox" data-k="buzz" ${save.set.buzz ? 'checked' : ''}></label>` : ''}<label><span>Smart layer<small>Jump to a layer that fits when you pick up a piece</small></span><input type="checkbox" data-k="auto" ${save.set.auto ? 'checked' : ''}></label></div>`);
   $$('input', b).forEach((i) => { i.oninput = () => { save.set[i.dataset.k] = i.type === 'checkbox' ? i.checked : +i.value; applySettings(); persist(); if (i.dataset.k === 'sfx' || i.type === 'checkbox') audio.sfx('snapGlass', { gain: 0.6 }); }; });
-  c.append(b); if (!inGame) { let sure = false; const w = btn('', 'Erase all progress', () => { if (!sure) { sure = true; w.textContent = 'Tap again to erase everything'; return; } wipe(); applySettings(); title(); }); w.style.marginTop = '20px'; c.append(w); }
+  c.append(b); if (!inGame) { let sure = false; const w = btn('', 'Erase all progress', () => { if (!sure) { sure = true; w.textContent = 'Tap again to erase everything'; return; } wipe(); applySettings(); title(); }); w.style.marginTop = '20px'; c.append(w); if (platform.privacy) { const p = btn('', 'Ad privacy choices', platform.privacy); p.style.marginTop = '12px'; c.append(p); } }
 }
 function records() {
   const c = el('<div class="card wide"></div>'), s = sheet(c, () => s.close()); c.append(head('Records', () => s.close())); const b = el('<div class="boards"></div>');
@@ -184,17 +218,17 @@ function playDaily() { const d = today(); begin({ kind: 'daily', key: 'daily', l
 function startLevel(id) { enter(() => playLevel(id)); }
 function playLevel(id) { const l = LEVELS[id - 1]; begin({ kind: 'level', id, l, key: 'level-' + id, label: l.name, again: () => startLevel(id) }, new Game(levelConfig(id), (Date.now() ^ (id * 7919)) >>> 0), WIDS[l.world], WIDS[l.world]); }
 function begin(r, g, world, song) {
-  run = { ...r, g, t: 0, best: r.kind === 'level' ? save.levels[r.id]?.score || 0 : best(r.key), dare: null, dareAt: 6, before: { ...g.stats } }; shown = 0; save.stats.games++;
+  run = { ...r, g, t: 0, best: r.kind === 'level' ? save.levels[r.id]?.score || 0 : best(r.key), dare: null, dareAt: 6, before: { ...g.stats }, used: { undo: 0, item: 0, continue: 0 }, freeUndo: REWARDS.undoFree }; shown = 0; if (rewarded()) { g.history = []; g.memo = () => ({ dare: run.dare, dareAt: run.dareAt, lastDare: run.lastDare }); } save.stats.games++;
   fx.later.length = 0; worlds.set(world); worlds.setPalette(0); audio.world = world; audio.play(song); audio.intensity = 0; if (audio.lp) audio.lp.frequency.value = 18000; view.silent = false; view.speed = 1; view.wholeT = 0; view.showT = 1; view.gapT = g.n > 5 ? 1.5 : 1.25; stage.auto = 0; stage.desatT = 0; stage.yaw = ((stage.yaw + Math.PI) % (Math.PI * 2)) - Math.PI; stage.tyaw = 0.3; stage.vyaw = 0; stage.pitch = 0.88;
   let act = 0, most = -1; for (let y = 0; y < g.h; y++) { const c = g.layerCount(y); if (c > most && c < g.area) { most = c; act = y; } } view.setGame(g, { active: act });
   const h = el(`<div class="hud"><div class="top"><div style="display:flex;gap:10px" class="tl"></div><div class="sc"><div class="n">0</div><div class="b">${run.best ? `Best ${fmt(run.best)}` : r.label}</div><div class="surge" style="--v:0" title="Surge charge"><i></i></div></div><div class="info"></div></div>
-   <div class="left"><button class="pw h" data-p="hammer" aria-label="Hammer: smash one block" title="Hammer: smash one block">${I.hammer}<em></em></button><button class="pw p" data-p="prism" aria-label="Filler: fill one square" title="Filler: fill one square">${I.prism}<em></em></button><button class="pw s" data-p="swap" aria-label="Swap: three new pieces" title="Swap: three new pieces">${I.swap}<em></em></button><div class="combo"><span></span><div></div></div></div>
+   <div class="left"><button class="pw h" data-p="hammer" aria-label="Hammer: smash one block" title="Hammer: smash one block">${I.hammer}<em></em></button><button class="pw p" data-p="prism" aria-label="Filler: fill one square" title="Filler: fill one square">${I.prism}<em></em></button><button class="pw s" data-p="swap" aria-label="Swap: three new pieces" title="Swap: three new pieces">${I.swap}<em></em></button>${rewarded() ? `<button class="pw u" aria-label="Undo your last move" title="Undo your last move (U)">${I.undo}<em></em></button>` : ''}<div class="combo"><span></span><div></div></div></div>
    <div class="slider hit" role="slider" tabindex="0" aria-label="Active layer" aria-orientation="vertical" aria-valuemin="1" aria-valuemax="${g.h}"><div class="lbl">LAYER</div><div class="thumb"></div>${Array.from({ length: g.h }, (_, i) => `<div class="seglay" data-y="${g.h - 1 - i}"><canvas width="96" height="96"></canvas></div>`).join('')}</div>
    <div class="tray">${[0, 1, 2].map((i) => `<div class="slot" data-i="${i}"><button class="tb" data-how="tip" aria-label="Tip piece ${i + 1} towards you" title="Tip over (F)">${I.tip}</button><button class="tb r" data-how="roll" aria-label="Roll piece ${i + 1} sideways" title="Roll sideways (G)">${I.roll}</button></div>`).join('')}</div></div>`);
   if (g.h > 5) h.style.setProperty('--ss', `calc(${getComputedStyle(document.documentElement).getPropertyValue('--ss')} * .84)`);
   $('.tl', h).append(btn('ic', I.pause, pause, 'Pause')); if (r.kind !== 'level') $('.tl', h).append(btn('ic', I.skin, () => { if ($('.sheet') || !run || run.g.over) return; view.drag && cancelDrag(); skins(); }, 'Block styles')); /* the adventure worlds have blocks of their own */ setScreen('play', h); bindSlider($('.slider', h));
   $$('.tb', h).forEach((b) => { b.onclick = () => { if (!blocked() && !view.drag) rotateSlot(+b.parentNode.dataset.i, b.dataset.how); }; });
-  $$('.pw', h).forEach((b) => { b.onclick = () => power(b.dataset.p); }); refresh(true);
+  $$('.pw', h).forEach((b) => { b.onclick = () => (b.dataset.p ? power(b.dataset.p) : undo()); }); refresh(true);
   if (r.kind === 'level') { banner(r.l.name, Object.entries(r.l.g).map(([k, v]) => GT[k](v)).join(' · '), 'lvl', 2.3); mechCheck(); } else banner(r.label, r.kind === 'daily' ? 'Same cube for everyone today' : 'Fill a layer to slice it', 'lvl', 1.8);
   audio.sfx('whoosh', { gain: 0.4 }); if (!save.seen.tut) { run.coach = 0; setTimeout(() => run && coach(), 2300); } else if (!save.seen.tilt) setTimeout(() => { if (run?.g === g && !hintEl) hint('New: the corner buttons tip a piece over, so it can stand up through several layers', 'tilt'); }, 2600);
   signal();
@@ -212,12 +246,16 @@ function bumpScore() { const n = $('.sc .n'); if (!n || !run) return; n.classLis
 function refresh(first) {
   if (!run || screen !== 'play') return; const g = run.g; view.refreshFits(); if (shown !== g.score) bumpScore();
   const sb = $('.surge'); sb.style.setProperty('--v', g.surge > 0 ? (g.surge / 6) * 100 : g.charge); sb.classList.toggle('on', g.surge > 0);
-  $$('.pw').forEach((b) => { const n = g.powers[b.dataset.p]; $('em', b).textContent = n; b.disabled = !n || !!g.over; b.classList.toggle('on', view.tool === b.dataset.p); });
+  const badge = (b, n, earn) => { const e = $('em', b); e.classList.toggle('ad', !n && earn); if (n || !earn) e.textContent = n; else if (!e.firstElementChild) e.innerHTML = I.ad; };
+  $$('.pw').forEach((b) => {
+    const k = b.dataset.p; if (!k) { const earn = canEarn('undo'); badge(b, run.freeUndo, earn); b.disabled = !!g.over || !g.history.length || !(run.freeUndo || earn); return; }
+    const n = g.powers[k], earn = canEarn('item'); badge(b, n, earn); b.disabled = !!g.over || !(n || earn); b.classList.toggle('on', view.tool === k);
+  });
   const cb = $('.combo'); cb.classList.toggle('on', g.combo > 1 && g.comboLeft > 0); $('span', cb).textContent = `${g.combo}× combo`; $('div', cb).innerHTML = Array.from({ length: g.comboWindow }, (_, i) => `<i class="${i < g.comboLeft ? 'on' : ''}"></i>`).join('');
   const info = $('.info'), chips = [];
   if (run.kind === 'level') {
     for (const [k, v] of Object.entries(run.l.g)) { const have = Math.min(v, g.goalValue(k)), done = have >= v; chips.push([k, `<div class="chip ${done ? 'done' : v > 1 && k !== 'score' && v - have === 1 ? 'near' : ''}" data-g="${k}">${done ? I.check : I[k]}${k === 'score' ? `${fmt(have)} / ${fmt(v)}` : `${have} / ${v}`}</div>`, have]); }
-    const left = run.l.limit - g.moves, st = starsFor(run.l, g.moves + (g.over ? 0 : 1)); chips.push(['mv', `<div class="chip ${run.l.limit && left <= 5 ? 'low' : ''}">${I.moves}${run.l.limit ? `${Math.max(0, left)} left` : g.moves}<span class="trk">${[1, 2, 3].map((i) => I.star.replace('<svg', `<svg class="${i <= st ? 'on' : ''}"`)).join('')}</span></div>`, 0]);
+    const left = g.cfg.moves - g.moves, st = starsFor(run.l, g.moves + (g.over ? 0 : 1)); chips.push(['mv', `<div class="chip ${run.l.limit && left <= 5 ? 'low' : ''}">${I.moves}${run.l.limit ? `${Math.max(0, left)} left` : g.moves}<span class="trk">${[1, 2, 3].map((i) => I.star.replace('<svg', `<svg class="${i <= st ? 'on' : ''}"`)).join('')}</span></div>`, 0]);
   } else { chips.push(['lv', `<div class="chip">${I.layers}Level ${g.level}</div>`, 0]); const d = run.dare; if (d) chips.push(['dare', `<div class="chip dare">${I.combo}<span>${DARES[d.k][0](d.n)} <b>${Math.min(d.n, darePro(d))}/${d.n}</b> in ${d.left}</span></div>`, 0]); }
   const old = run.vals || {}; run.vals = {}; info.innerHTML = chips.map((c) => c[1]).join(''); chips.forEach((c, i) => { run.vals[c[0]] = c[2]; if (!first && old[c[0]] !== undefined && old[c[0]] !== c[2]) info.children[i].classList.add('hit'); });
   $$('.slot').forEach((s, i) => s.classList.toggle('empty', !g.tray[i])); drawMini(); audio.intensity = g.surge > 0 ? 3 : Math.min(2, (g.combo > 1 ? 1 : 0) + (g.clears > 0 ? 1 : 0)); if (first) layout();
@@ -248,7 +286,7 @@ function dareTick() {
 // ------------------------------------------------------------------ turn plumbing
 function afterMove(steps) { if (!steps) return; if (run.stuck && steps.some((s) => s.t !== 'stuck')) { if (!steps.some((s) => s.t === 'stuck')) { run.stuck = false; unhint('stuck'); $$('.pw').forEach((b) => b.classList.remove('nudge')); } } save.stats.pieces++; dareTick(); checkAch(); }
 function power(k) {
-  const g = run?.g; if (!g || g.over || !g.powers[k] || !view.idle) return; audio.unlock();
+  const g = run?.g; if (!g || g.over || !view.idle) return; if (!g.powers[k]) { if (canEarn('item') && !view.drag && !$('.sheet')) { click(); earnPower(k); } return; } audio.unlock();
   if (k === 'swap') { const s = g.usePower('swap'); if (s) { audio.sfx('whoosh', { gain: 0.5 }); run.stuck = false; unhint('stuck'); view.play(s); afterMove(s); refresh(); } return; }
   view.tool = view.tool === k ? null : k; view.toolCell = null; audio.sfx('turn', { gain: 0.3 }); if (view.tool) hint(k === 'hammer' ? 'Tap anything on the glowing layer to smash it' : 'Tap an empty square to fill it', 'tool'); else unhint('tool'); refresh();
 }
@@ -260,7 +298,7 @@ function winLevel(s) {
   const r = run, g = r.g, st = starsFor(r.l, g.moves), prev = save.levels[r.id] || {}, rec = !r.dev && !!prev.score && g.score > prev.score; if (!r.dev) save.levels[r.id] = { stars: Math.max(st, prev.stars || 0), score: Math.max(g.score, prev.score || 0), moves: Math.min(g.moves, prev.moves || 999) }; reportProgress(); checkAch(); unhint(); refresh();
   buzz([30, 40, 30, 40, 80]); const on = r.l.idx === 19 && !r.l.fest && nextLevel(r.id); banner(r.l.idx === 19 ? 'WORLD CLEARED' : r.l.boss ? 'BOSS BEATEN' : 'LEVEL CLEAR', on ? `Next stop: ${WORLDS[on.world].name}` : s.left ? `${s.left} pieces to spare` : '', 'gold', 1.9); stage.auto = 0.5; view.finale(() => { if (run === r) results({ win: true, stars: st, rec }); });
 }
-function endRun(why) { const r = run, g = r.g; checkAch(); unhint(); refresh(); audio.lose(); stage.desatT = 0.75; stage.shake = 0.5; banner(why === 'moves' ? 'OUT OF PIECES' : 'NO ROOM LEFT', '', 'lvl', 1.8); setTimeout(() => { if (run !== r) return; let rec = false, rank = -1; if (r.kind !== 'level' && !r.dev) { ({ record: rec, rank } = addScore(r.key, g.score, { level: g.level })); if (r.kind === 'daily' && save.daily.last !== r.date) { const y = new Date(); y.setDate(y.getDate() - 1); const ys = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`; save.daily = { last: r.date, streak: save.daily.last === ys ? save.daily.streak + 1 : 1 }; } checkAch(); } results({ win: false, why, rec, rank }); }, 1900); }
+function endRun(why, quit) { const r = run, g = r.g; checkAch(); unhint(); refresh(); audio.lose(); stage.desatT = 0.75; stage.shake = 0.5; banner(why === 'moves' ? 'OUT OF PIECES' : 'NO ROOM LEFT', '', 'lvl', 1.8); setTimeout(() => { if (run !== r) return; const end = () => { let rec = false, rank = -1; if (r.kind !== 'level' && !r.dev) { ({ record: rec, rank } = addScore(r.key, g.score, { level: g.level })); if (r.kind === 'daily' && save.daily.last !== r.date) { const y = new Date(); y.setDate(y.getDate() - 1); const ys = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`; save.daily = { last: r.date, streak: save.daily.last === ys ? save.daily.streak + 1 : 1 }; } checkAch(); } results({ win: false, why, rec, rank }); }; if (quit) end(); else secondChance(why, end); }, 1900); }
 function results({ win, stars = 0, rec, why, rank }) {
   const r = run, g = r.g, lvl = r.kind === 'level', c = el(`<div class="card res"><h2>${lvl ? (win ? r.l.name : 'So close!') : r.label}</h2>${lvl && win ? `<div class="stars">${I.star.repeat(3)}</div>` : lvl ? `<p style="margin:10px 0 4px">${why === 'moves' ? 'You ran out of pieces.' : 'Nothing fits any more.'} ${Object.entries(r.l.g).filter(([k, v]) => g.goalValue(k) < v).map(([k, v]) => `${fmt(v - g.goalValue(k))} ${{ layers: 'layers', gems: 'gems', ice: 'ice blocks', vines: 'vines', bubbles: 'bubbles', holes: 'black holes', bombs: 'bombs', magma: 'magma blocks', gears: 'gear blocks', gifts: 'presents', rockets: 'rockets', hours: 'hourglasses', storms: 'storm blocks', spores: 'spores', flicks: 'flicker blocks', frosts: 'frost hearts', score: 'points', combo: 'combo steps' }[k]} to go.`).join(' ')}</p>` : ''}<div class="total">0</div>${rec ? '<div class="rec">New Record!</div>' : lvl ? '' : `<p>${rank >= 0 ? `Number ${rank + 1} on your board.` : ''} Best ${fmt(best(r.key))}</p>`}<div class="facts"><div><b>${g.stats.layers}</b>layers</div><div><b>${g.bestCombo}×</b>best combo</div><div><b>${g.moves}</b>pieces</div>${g.stats.gems ? `<div><b>${g.stats.gems}</b>gems</div>` : ''}${r.kind === 'daily' ? `<div><b>${save.daily.streak}</b>day streak</div>` : ''}</div><div class="acts"></div></div>`), s = sheet(c); s.classList.add('win');
   countUp($('.total', c), 0, g.score, 1100); const a = $('.acts', c), nl = lvl ? nextLevel(r.id) : null, more = !!nl; if (win && lvl && !more && !r.l.fest) $('.total', c).before(el(`<p style="margin:8px 0">That was level ${MAIN_LEVELS}, the last one. A new cube waits for you every day.</p>`)); if (win && more) a.append(btn('main', `Next level ${I.next}`, () => { if (nl.world !== r.l.world) map(nl.world); else startLevel(nl.id); })); a.append(btn(win && more ? '' : 'main', `${I.retry} ${win ? 'Replay' : 'Try again'}`, r.again), btn('', lvl ? `${I.map} Map` : `${I.home} Menu`, lvl ? () => map(r.l.world) : title)); $('button', a).focus({ preventScroll: true });
@@ -268,7 +306,7 @@ function results({ win, stars = 0, rec, why, rank }) {
   if (rec) { platform.happy(); confetti(260); setTimeout(() => { audio.fanfare(); confetti(160); }, 600); }
 }
 function pause() { if (screen !== 'play' || $('.sheet') || !run || run.g.over) return; view.drag && cancelDrag(); const c = el(`<div class="card"><h2>Paused</h2><p style="margin:6px 0 18px">${run.label}</p><div class="menu" style="width:100%;grid-template-columns:1fr"></div></div>`), back = () => { s.close(); if (platform.resumeBreak) adBreak(() => {}); }, s = sheet(c, back), m = $('.menu', c); m.append(btn('main', `${I.play} Resume`, back), btn('', `${I.retry} Restart`, () => run.again()), btn('', `${I.gear} Settings`, () => { s.close(); settings(true); }));
-  if (run.kind === 'level') m.append(btn('', `${I.map} Level map`, () => map(run.l.world))); else m.append(btn('', `${I.home} End run and save score`, () => { s.close(); run.g.concede(); endRun('stuck'); })); if (run.kind === 'level') m.append(btn('', `${I.home} Main menu`, title)); }
+  if (run.kind === 'level') m.append(btn('', `${I.map} Level map`, () => map(run.l.world))); else m.append(btn('', `${I.home} End run and save score`, () => { s.close(); run.g.concede(); endRun('stuck', true); })); if (run.kind === 'level') m.append(btn('', `${I.home} Main menu`, title)); }
 
 // ------------------------------------------------------------------ input
 const canvas = $('#gl'); let ptr = null;
@@ -308,7 +346,7 @@ addEventListener('keydown', (e) => {
   if (/^(Arrow| $)/.test(e.key) && !e.target.closest?.('input,button')) e.preventDefault(); // the page around the game must not scroll
   if (blocked() || e.repeat && !/Arrow/.test(e.key)) return; const k = e.key.toLowerCase();
   if (k === 'arrowup' || k === 'w') { view.setActive(view.active + 1); e.preventDefault(); } else if (k === 'arrowdown' || k === 's') { view.setActive(view.active - 1); e.preventDefault(); } else if (k === 'q' || k === 'arrowleft') stage.tyaw = (stage.tyaw ?? stage.yaw) - Math.PI / 2; else if (k === 'e' || k === 'arrowright') stage.tyaw = (stage.tyaw ?? stage.yaw) + Math.PI / 2;
-  else if (/^[rfg]$/.test(k) || (k === ' ' && e.target === document.body)) { const how = { f: 'tip', g: 'roll' }[k]; if (view.drag) view.rotateDrag(how); else if (view.hoverSlot >= 0) rotateSlot(view.hoverSlot, how); e.preventDefault(); } else if (/^[1-3]$/.test(k)) { if (view.drag) cancelDrag(); if (view.startDrag(+k - 1, mouse.x, mouse.y, false)) { ptr = { carry: true }; syncFits(); } } else if (k === 'z') power('hammer'); else if (k === 'x') power('prism'); else if (k === 'c') power('swap');
+  else if (/^[rfg]$/.test(k) || (k === ' ' && e.target === document.body)) { const how = { f: 'tip', g: 'roll' }[k]; if (view.drag) view.rotateDrag(how); else if (view.hoverSlot >= 0) rotateSlot(view.hoverSlot, how); e.preventDefault(); } else if (/^[1-3]$/.test(k)) { if (view.drag) cancelDrag(); if (view.startDrag(+k - 1, mouse.x, mouse.y, false)) { ptr = { carry: true }; syncFits(); } } else if (k === 'z') power('hammer'); else if (k === 'x') power('prism'); else if (k === 'c') power('swap'); else if (k === 'u') undo();
 });
 
 // ------------------------------------------------------------------ layout: the cube always fits the space the HUD leaves free

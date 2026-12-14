@@ -48,6 +48,8 @@ export class Game {
     this.stats = { gems: 0, ice: 0, vines: 0, holes: 0, bubbles: 0, bombs: 0, magma: 0, gears: 0, gifts: 0, rockets: 0, hours: 0, storms: 0, spores: 0, flicks: 0, frosts: 0, lines: 0, layers: 0, perfect: 0, maxMulti: 0, cells: 0 };
     this.dark = false; // flicker blocks are switched off
     this.over = null; // 'win' | 'stuck' | 'moves'
+    this.history = null; // set to [] to make turns undoable
+    this.memo = null;    // () => anything the caller wants back when a turn is undone
     this.tray = [null, null, null];
     this.cfg.preset?.(this);
     this.deal();
@@ -267,6 +269,7 @@ export class Game {
   place(slot, x, y, z) {
     const p = this.tray[slot];
     if (this.over || !p || !this.canPlace(p.cells, x, y, z)) return null;
+    this.keep();
     const steps = [];
     const cells = p.cells.map(([cx, cy, cz], i) => {
       const e = p.extras[i];
@@ -423,12 +426,7 @@ export class Game {
       const low = Math.min(...hit);
       const gone = [...hit].filter((y) => [...this.layer(y)].every(([, , c]) => !c)).sort((a, b) => b - a);
       const moved = new Map();
-      for (const y of gone) {
-        const sz = this.n * this.n;
-        this.grid.splice(y * sz, sz);
-        for (let k = 0; k < sz; k++) this.grid.push(null);
-        for (let i = y * sz; i < this.grid.length; i++) { const c = this.grid[i]; if (c) { c.y--; moved.set(c.id, c); } }
-      }
+      for (const y of gone) for (const c of this.takeOut(y)) moved.set(c.id, c);
       const snap = (m) => [...m.values()].map((c) => ({ id: c.id, x: c.x, y: c.y, z: c.z }));
       if (moved.size) steps.push({ t: 'drop', moves: snap(moved), n: gone.length });
 
@@ -450,6 +448,14 @@ export class Game {
         steps.push({ t: 'bolt', y, from: { x: s.x, z: s.z }, cells: gaps.map(([x, z]) => ({ ...this.put(x, y, z, { c: this.rng.int(COLORS) }) })) });
       }
     }
+  }
+  /** Takes a layer out of the cube; everything above slides down one. Returns the cells that moved. */
+  takeOut(y) {
+    const sz = this.n * this.n, moved = [];
+    this.grid.splice(y * sz, sz);
+    for (let k = 0; k < sz; k++) this.grid.push(null);
+    for (let i = y * sz; i < this.grid.length; i++) { const c = this.grid[i]; if (c) { c.y--; moved.push(c); } }
+    return moved;
   }
   /** Removes one cell and books it. Returns true when a gem was inside. */
   destroy(c) {
@@ -561,6 +567,35 @@ export class Game {
     }
   }
 
+  // ---------- second chances
+  /** Remembers everything just before a turn. The dice are remembered too, so undoing cannot be used to fish for better pieces. */
+  keep() {
+    if (!this.history) return;
+    const { cfg, rng, mask, history, memo, ...all } = this;
+    history.push({ all: structuredClone(all), dice: rng.state, memo: structuredClone(memo?.()) });
+    if (history.length > 8) history.shift();
+  }
+  /** Takes back the last piece or power-up. Returns what memo() gave at the time (or true), or null if there is nothing to undo. */
+  undo() {
+    if (this.over || !this.history?.length) return null;
+    const h = this.history.pop(); Object.assign(this, h.all); this.rng.state = h.dice;
+    return h.memo ?? true;
+  }
+  /** A power-up from outside the game. It survives an undo. */
+  grant(kind) { this.powers[kind]++; for (const h of this.history || []) h.all.powers[kind]++; }
+  /** Carries on after a lost game: more pieces if those ran out, and room if there is none. Nothing removed here scores or counts. */
+  revive(pieces = 5, layers = 2) {
+    if (this.over !== 'stuck' && this.over !== 'moves') return false;
+    if (this.over === 'moves') { this.cfg.moves += pieces; layers = 0; }
+    this.over = null; if (this.history) this.history = [];
+    const fullest = () => { let y = -1, most = 0; for (let k = 0; k < this.h; k++) { const c = [...this.layer(k)].filter(([, , v]) => v).length; if (c > most) { most = c; y = k; } } return y; };
+    for (let i = 0; i < layers; i++) { const y = fullest(); if (y >= 0) this.takeOut(y); }
+    if (this.tray.every((p) => !p)) this.deal();
+    for (let i = 0; i < 20 && !this.anyMove(); i++) this.deal(); // new pieces if these still do not fit
+    for (let i = 0; i < this.h && !this.anyMove(); i++) { const y = fullest(); if (y >= 0) this.takeOut(y); }
+    return true;
+  }
+
   // ---------- goals
   goalValue(type) {
     const s = this.stats;
@@ -580,7 +615,7 @@ export class Game {
     if (this.over || !this.powers[kind]) return null;
     const steps = [];
     if (kind === 'swap') {
-      this.powers.swap--; const got = []; this.dealInto(got, { swap: true });
+      this.keep(); this.powers.swap--; const got = []; this.dealInto(got, { swap: true });
       // a swap bought with a power-up should always be worth it
       for (let t = 0; t < 20 && !this.anyMove(); t++) this.deal();
       steps.push(...got); this.checkStuck(steps); return steps;
@@ -588,14 +623,14 @@ export class Game {
     const c = this.at(x, y, z);
     if (kind === 'hammer') {
       if (!c) return null;
-      this.powers.hammer--;
+      this.keep(); this.powers.hammer--;
       const gem = this.destroy(c);
       steps.push({ t: 'smash', cell: { ...c }, gem, pts: this.add(50 + (gem ? 500 : 0)) });
       if (this.checkGoals(steps)) return steps;
       this.checkStuck(steps); return steps;
     }
     if (c !== null) return null;
-    this.powers.prism--;
+    this.keep(); this.powers.prism--;
     const n = this.put(x, y, z, { k: 'star', c: 0 });
     steps.push({ t: 'place', prism: true, cells: [{ ...n }], pts: this.add(10) });
     this.checkLines(steps, [n]);

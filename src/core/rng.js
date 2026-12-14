@@ -15,6 +15,7 @@ export function makeRng(seed) {
     for (let i = a2.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a2[i], a2[j]] = [a2[j], a2[i]]; }
     return a2;
   };
+  Object.defineProperty(r, 'state', { get: () => a, set: (v) => { a = v >>> 0; } }); // so an undone turn can be replayed exactly
   return r;
 }
 export const hashStr = (s) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };

@@ -16,5 +16,10 @@ export default {
   set: (k, v) => localStorage.setItem(k, v),
   loaded() {}, play() {}, stop() {}, happy() {},
   progress() {},       // (0 to 100) how much of the adventure is done
+  rewards: false,      // players can choose to watch an ad for something in return
+  rewardReady: () => false, // (kind) an ad is loaded and could start right now
+  onrewards: null,     // set by the game: rewardReady may have changed
+  async reward() { return false; }, // (kind) => true once the player has earned it
+  privacy: null,       // function that opens the ad privacy choices, where the law asks for them
   async adBreak() {},  // (onStart) => resolves when the game may go on
 };
