@@ -29,7 +29,7 @@ In the endless modes a **lifeline** turns up two or three times a game: just bef
 ## Android
 The app is the same game inside Capacitor (`android/`, `src/platform/android.js`). GitHub builds it (workflow *Android app*), plays it on an emulated phone (`tests/android.mjs`) and keeps the APK and the unsigned store bundle as artifacts. `npm run android` refreshes the web part; `node tools/icons.mjs` redraws the icons.
 
-No ad ever interrupts the app. From the second game on, players can choose to watch one for an undo, a used up power-up or one second chance after losing. All limits are in `src/rewards.js`; `node tests/rewards.mjs` checks the flow with a stand-in. The ad ids in `src/platform/admob.js` and `strings.xml` are Google's public test ids and earn nothing: **replace them before a store release**, with one ad unit per reward so that AdMob reports each one separately.
+No ad ever interrupts the app. From the second game on, players can choose to watch one for an undo, a used up power-up or a second chance after losing. These never run out, but the price rises within a game from 1 ad to 2 to 3. All numbers are in `src/rewards.js`; `node tests/rewards.mjs` checks the flow with a stand-in. The ad ids in `src/platform/admob.js` and `strings.xml` are Google's public test ids and earn nothing: **replace them before a store release**, with one ad unit per reward so that AdMob reports each one separately.
 
 ## Development
 ```

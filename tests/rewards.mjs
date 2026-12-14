@@ -1,4 +1,5 @@
 // Plays the Android build in a browser with a stand-in for the ad service: undo, power-ups and second chances for watching an ad.
+// Ads never run out, but their price goes up.
 // usage: node tests/rewards.mjs   (builds into portal/android-test first)
 import { execSync } from 'node:child_process';
 const dir = 'portal/android-test'; execSync('npx vite build', { env: { ...process.env, PLATFORM: 'android', DEVTOOLS: '1', OUT: dir, DIST: '' }, stdio: 'pipe' }); process.env.DIST = dir;
@@ -40,8 +41,20 @@ await test('the next undo asks first, and only then plays an ad', async () => {
 await test('an ad closed early gives nothing and costs no chance', async () => {
   await mode('closed'); const z = await state(); await click('.pw.u'); await click('.offer .btn.gold'); await until(() => !!document.querySelector('.toast') && !SLICR.ad.on); assert(await ads() === 'undo'); assert(z === await state(), 'undone anyway'); assert(await page.evaluate(() => SLICR.run.used.undo === 1)); await click('.offer .btn:last-child'); await mode('ok');
 });
-await test('after three ads there are no more undos this game', async () => {
-  for (let i = 0; i < 2; i++) { await move(); await click('.pw.u'); await click('.offer .btn.gold'); await until(() => !document.querySelector('.sheet')); await idle(); } await move(); assert(await page.evaluate(() => document.querySelector('.pw.u').disabled && SLICR.run.used.undo === 3)); await ads();
+const label = () => page.evaluate(() => document.querySelector('.offer .btn.gold')?.textContent || '');
+await test('undos never run out: 1 ad each at first, then 2, then 3, and a new game starts at 1 again', async () => {
+  await fresh(); await move(); await click('.pw.u'); await idle(); const cost = [];
+  for (let i = 0; i < 12; i++) { await move(); await click('.pw.u'); let n = 0; while (await page.$('.offer')) { const z = await state(); await click('.offer .btn.gold'); await until(() => !SLICR.ad.on); n++; if (await page.$('.offer')) { assert(z === await state(), 'undone before it was paid'); assert(new RegExp(`Ad ${n + 1} of`).test(await label()), await label()); } } cost.push(n); await idle(); }
+  assert(cost.join('') === '111112222233', cost.join('')); await ads(); await move(); await click('.pw.u'); assert(/Watch 3 ads/.test(await label()), await label()); await wait(400); await shot(page, 'reward-three.png'); await click('.offer .btn:last-child');
+  await fresh(); await move(); await click('.pw.u'); await idle(); await move(); await click('.pw.u'); assert(/Watch an ad/.test(await label()), await label()); await click('.offer .btn:last-child');
+});
+await test('saying no halfway keeps the ads already watched', async () => {
+  await page.evaluate(() => { SLICR.run.used.undo = 5; }); await click('.pw.u'); assert(/Watch 2 ads/.test(await label()), await label()); await click('.offer .btn.gold'); await until(() => !SLICR.ad.on); await click('.offer .btn:last-child'); await click('.pw.u'); assert(/Ad 2 of 2/.test(await label()), await label()); await ads(); await click('.offer .btn.gold'); await until(() => !document.querySelector('.offer')); await idle(); assert(await ads() === 'undo', 'paid twice');
+});
+await test('while the next ad loads the question stays open, and goes on by itself', async () => {
+  await fresh(); await move(); await page.evaluate(() => { SLICR.run.used.continue = 2; const p = SLICR.platform; window.real = p.reward; p.reward = async (k) => { const ok = await window.real(k); window.adMode = 'none'; return ok; }; });
+  await lose('stuck'); await until(() => document.querySelector('.offer')); await click('.offer .btn.gold'); await until(() => /Loading/.test(document.querySelector('.offer .btn.gold').textContent)); assert(await page.evaluate(() => document.querySelector('.offer .btn.gold').disabled && !!SLICR.run.g.over));
+  await mode('ok'); assert(/Ad 2 of 2/.test(await label()), await label()); await click('.offer .btn.gold'); await until(() => !document.querySelector('.offer') && !SLICR.run.g.over); await page.evaluate(() => { SLICR.platform.reward = window.real; }); await mode('ok'); await ads();
 });
 await test('a used up power-up can be earned back, and an undo does not take it away', async () => {
   await fresh(); await page.evaluate(() => { SLICR.run.g.powers.hammer = 0; }); await move(); await page.evaluate(() => SLICR.refresh()); assert(await page.evaluate(() => !!document.querySelector('.pw.h em.ad svg') && !document.querySelector('.pw.h').disabled), 'not offered');
@@ -51,10 +64,10 @@ await test('without an ad to show nothing is offered and the buttons rest', asyn
   await mode('none'); await page.evaluate(() => { SLICR.run.g.powers.hammer = 0; SLICR.refresh(); }); await move(); assert(await page.evaluate(() => document.querySelector('.pw.h').disabled && document.querySelector('.pw.u').disabled && !document.querySelector('.pw em.ad')));
   await lose('stuck'); await until(() => document.querySelector('.sheet .total')); await mode('ok'); assert(!(await ads()));
 });
-await test('losing offers one second chance, which makes room and keeps the score', async () => {
+await test('losing offers a second chance, which makes room and keeps the score, again and again', async () => {
   await fresh(); for (let i = 0; i < 4; i++) await move(); const s = await page.evaluate(() => { const g = SLICR.run.g; g.grid.forEach((c, i) => { if (!c && i % 7) g.put(i % 4, Math.floor(i / 16), Math.floor(i / 4) % 4, {}); }); SLICR.view.setGame(g, { intro: false }); return g.score; });
   const boards = () => page.evaluate(() => JSON.stringify(SLICR.save.boards)); const was = await boards(); await lose('stuck'); await until(() => document.querySelector('.offer')); await wait(700); await shot(page, 'reward-continue.png'); assert(was === await boards(), 'the score was already booked'); await click('.offer .btn.gold'); await until(() => !document.querySelector('.sheet') && !SLICR.run.g.over); await idle();
-  assert(await ads() === 'continue'); assert(await page.evaluate((s) => SLICR.run.g.score === s && SLICR.run.g.anyMove(), s)); assert(await drawn()); await move(); await lose('stuck'); await until(() => document.querySelector('.sheet .total')); assert(!(await ads()), 'offered twice'); assert(was !== await boards(), 'the score was never booked');
+  assert(await ads() === 'continue'); assert(await page.evaluate((s) => SLICR.run.g.score === s && SLICR.run.g.anyMove(), s)); assert(await drawn()); await move(); await lose('stuck'); await until(() => document.querySelector('.offer')); await click('.offer .btn.gold'); await until(() => !document.querySelector('.sheet') && !SLICR.run.g.over); await idle(); assert(await ads() === 'continue', 'not offered again'); await move(); await lose('stuck'); await until(() => document.querySelector('.offer')); assert(/Watch 2 ads/.test(await label()), await label()); await click('.offer .btn:last-child'); await until(() => document.querySelector('.sheet .total')); assert(was !== await boards(), 'the score was never booked');
 });
 await test('turning the second chance down shows the results', async () => { await fresh(); await move(); await lose('stuck'); await until(() => document.querySelector('.offer')); await page.keyboard.press('Escape'); await until(() => document.querySelector('.sheet .total')); assert(!(await ads())); });
 await test('a level that ran out of pieces goes on with five more', async () => {

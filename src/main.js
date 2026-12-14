@@ -18,7 +18,7 @@ import { SONGS } from './songs.js';
 import { $, $$, el, fmt, I, popup, banner, toast, confetti, countUp } from './ui.js';
 import { makeDev } from './dev.js';
 import platform from './platform/index.js';
-import { REWARDS } from './rewards.js';
+import { REWARDS, price } from './rewards.js';
 import { save, persist, wipe, addScore, best, worldStars, levelOpen, worldOpen, skinOpen, SKINS, ACH, today } from './save.js';
 
 const ui = $('#ui'); const loading = el('<div class="load"><i></i></div>'); document.body.append(loading);
@@ -82,19 +82,31 @@ async function adBreak(next) {
 }
 // ------------------------------------------------------------------ rewarded ads: only where the platform has them, only when the player asks, never in the very first game
 const rewarded = () => platform.rewards && !!run && !run.g.cfg.debut;
-const canEarn = (k) => rewarded() && run.used[k] < REWARDS[k] && platform.rewardReady(k);
+const canEarn = (k) => rewarded() && platform.rewardReady(k);
 /** Plays an ad the player chose to watch. True once it was watched to the end. */
 async function watchAd(kind) {
   if (ad.on) return false; const r = run; ad.on = true; signal(); const wall = el('<div class="adwait"></div>'); document.body.append(wall); audio.hush('ad', true);
   let ok = false; try { ok = await platform.reward(kind); } catch { /* counts as not watched */ }
-  audio.hush('ad', false); wall.remove(); ad.on = false; signal(); if (run !== r) return false; if (ok) r.used[kind]++; else toast('ad', 'No reward this time', 'The ad did not play to the end'); return ok;
+  audio.hush('ad', false); wall.remove(); ad.on = false; signal(); if (run !== r) return false; if (!ok) toast('ad', 'That one did not count', 'The ad did not play to the end'); return ok;
 }
-/** Says what the player gets before any ad starts; saying no is just as easy as saying yes. */
+/**
+ * Says what the player gets, and for how many ads, before any ad starts; saying no is just as easy as saying yes. Every single ad waits for a tap of its own,
+ * and ads already watched stay paid (run.paid) when the player says no halfway or an ad fails.
+ */
+let drawOffer = null;
 function offer(kind, title, text, label, yes, no = () => {}, cls = '') {
-  const c = el(`<div class="card offer"><h2>${title}</h2><p>${text}</p><div class="acts"></div></div>`), off = () => { s.close(); no(); }, s = sheet(c, off); if (cls) s.classList.add(cls);
-  $('.acts', c).append(btn('gold', `${I.ad} ${label}<small>Watch an ad</small>`, async () => { if (ad.on) return; if (await watchAd(kind)) { s.close(); yes(); } else if (!canEarn(kind)) off(); }), btn('', 'No thanks', off));
+  const r = run, cost = price(kind, r.used[kind]), c = el(`<div class="card offer"><h2>${title}</h2><p>${text}</p><div class="acts"></div></div>`), shut = () => { drawOffer = null; clearTimeout(slow); s.close(); }, off = () => { if (ad.on) return; shut(); no(); }, s = sheet(c, off); if (cls) s.classList.add(cls);
+  let slow = 0, none = false; const b = btn('gold', '', async () => {
+    if (ad.on || !platform.rewardReady(kind)) return; const ok = await watchAd(kind); if (run !== r || !s.isConnected) return;
+    if (ok && ++r.paid[kind] >= cost) { r.paid[kind] = 0; r.used[kind]++; shut(); yes(); } else drawOffer();
+  });
+  $('.acts', c).append(b, btn('', 'No thanks', off));
+  drawOffer = () => {
+    const ready = platform.rewardReady(kind), n = r.paid[kind]; b.disabled = !ready; if (ready) { clearTimeout(slow); slow = 0; none = false; } else if (!slow) slow = setTimeout(() => { none = true; drawOffer?.(); }, 20000);
+    b.innerHTML = ready ? `${I.ad} ${label}<small>${cost === 1 ? 'Watch an ad' : n ? `Ad ${n + 1} of ${cost}` : `Watch ${cost} ads`}</small>` : none ? 'No ad right now' : 'Loading the next ad';
+  }; drawOffer();
 }
-platform.onrewards = () => { if (screen === 'play' && run && !run.g.over) refresh(); };
+platform.onrewards = () => { drawOffer?.(); if (screen === 'play' && run && !run.g.over) refresh(); };
 function undo() {
   const g = run?.g; if (!rewarded() || g.over || !g.history.length || view.drag || $('.sheet')) return;
   if (!view.idle) { const r = run; if (!r.undoing) { r.undoing = setTimeout(() => { r.undoing = 0; if (run === r) undo(); }, 80); } return; } // tapped while the piece is still landing: wait for it
@@ -106,7 +118,7 @@ function undoNow() {
 }
 const POWER = { hammer: ['Hammer', 'It smashes any one block.'], prism: ['Filler', 'It fills any one empty square.'], swap: ['Swap', 'It trades your pieces for three new ones.'] };
 function earnPower(k) { const g = run.g; offer('item', `Get a ${POWER[k][0]}?`, POWER[k][1], `Get 1 ${POWER[k][0]}`, () => { g.grant(k); audio.fanfare(); gain(k); refresh(); }); }
-/** After losing, once per game: carry on for an ad. `end` shows the results as usual. */
+/** After losing: carry on for an ad, or more of them the more often it is used. `end` shows the results as usual. */
 function secondChance(why, end) {
   const g = run.g, r = run; if (!canEarn('continue')) { end(); return; }
   offer('continue', 'Keep going?', why === 'moves' ? `Get ${REWARDS.pieces} more pieces to finish this level.` : `Clear the ${REWARDS.layers} fullest layers and carry on from ${fmt(g.score)} points.`, why === 'moves' ? `${REWARDS.pieces} more pieces` : 'Keep going', () => {
@@ -132,7 +144,7 @@ function breather() {
 }
 addEventListener('pointerdown', () => audio.unlock(), { capture: true }); addEventListener('keydown', () => audio.unlock(), { capture: true });
 const btn = (cls, html, fn, label) => { const b = el(`<button class="btn ${cls}" ${label ? `aria-label="${label}"` : ''}>${html}</button>`); b.onclick = () => { click(); fn(); }; return b; };
-function setScreen(name, node) { screen = name; $$('.screen,.sheet,.hud', ui).forEach((n) => n.remove()); hintEl = null; document.body.dataset.s = name; if (node) ui.append(node); layout(); if (playing && name !== 'play') signal(); }
+function setScreen(name, node) { screen = name; drawOffer = null; $$('.screen,.sheet,.hud', ui).forEach((n) => n.remove()); hintEl = null; document.body.dataset.s = name; if (node) ui.append(node); layout(); if (playing && name !== 'play') signal(); }
 function sheet(node, close) { const s = el('<div class="sheet"></div>'); s.append(node); if (close) s.onpointerdown = (e) => { if (e.target === s) { click(); close(); } }; ui.append(s); s.close = () => s.remove(); s.esc = close; $('button.main,button', node)?.focus({ preventScroll: true }); signal(); /* the site hears about the stop at once, not a frame later */ return s; }
 const head = (t, close) => { const h = el(`<div class="head"><h2>${t}</h2></div>`); h.append(btn('ic', I.back, close, 'Back')); return h; };
 
@@ -219,7 +231,7 @@ function playDaily() { const d = today(); begin({ kind: 'daily', key: 'daily', l
 function startLevel(id) { enter(() => playLevel(id)); }
 function playLevel(id) { const l = LEVELS[id - 1]; begin({ kind: 'level', id, l, key: 'level-' + id, label: l.name, again: () => startLevel(id) }, new Game(levelConfig(id), (Date.now() ^ (id * 7919)) >>> 0), WIDS[l.world], WIDS[l.world]); }
 function begin(r, g, world, song) {
-  run = { ...r, g, t: 0, best: r.kind === 'level' ? save.levels[r.id]?.score || 0 : best(r.key), dare: null, dareAt: 6, before: { ...g.stats }, used: { undo: 0, item: 0, continue: 0 }, freeUndo: REWARDS.undoFree }; shown = 0; if (rewarded()) { g.history = []; g.memo = () => ({ dare: run.dare, dareAt: run.dareAt, lastDare: run.lastDare }); } save.stats.games++;
+  run = { ...r, g, t: 0, best: r.kind === 'level' ? save.levels[r.id]?.score || 0 : best(r.key), dare: null, dareAt: 6, before: { ...g.stats }, used: { undo: 0, item: 0, continue: 0 }, paid: { undo: 0, item: 0, continue: 0 }, freeUndo: REWARDS.undoFree }; shown = 0; if (rewarded()) { g.history = []; g.memo = () => ({ dare: run.dare, dareAt: run.dareAt, lastDare: run.lastDare }); } save.stats.games++;
   fx.later.length = 0; worlds.set(world); worlds.setPalette(0); audio.world = world; audio.play(song); audio.intensity = 0; if (audio.lp) audio.lp.frequency.value = 18000; view.silent = false; view.speed = 1; view.wholeT = 0; view.showT = 1; view.gapT = g.n > 5 ? 1.5 : 1.25; stage.auto = 0; stage.desatT = 0; stage.yaw = ((stage.yaw + Math.PI) % (Math.PI * 2)) - Math.PI; stage.tyaw = 0.3; stage.vyaw = 0; stage.pitch = 0.88;
   let act = 0, most = -1; for (let y = 0; y < g.h; y++) { const c = g.layerCount(y); if (c > most && c < g.area) { most = c; act = y; } } view.setGame(g, { active: act });
   const h = el(`<div class="hud"><div class="top"><div style="display:flex;gap:10px" class="tl"></div><div class="sc"><div class="n">0</div><div class="b">${run.best ? `Best ${fmt(run.best)}` : r.label}</div><div class="surge" style="--v:0" title="Surge charge"><i></i></div></div><div class="info"></div></div>
