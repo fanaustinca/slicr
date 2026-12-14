@@ -27,6 +27,10 @@ await test('the first undo is free and puts everything back', async () => {
   await fresh(); assert(await page.evaluate(() => document.querySelector('.pw.u').disabled), 'nothing to undo yet'); const a = await state(); await move(); assert(a !== await state()); await click('.pw.u'); await idle();
   assert(a === await state(), 'not the same game'); assert(await drawn(), 'the cube shows something else'); assert(!(await ads()), 'an ad played');
 });
+await test('undo tapped while a piece is still landing is not lost', async () => {
+  await fresh(); const a = await state(); await page.evaluate(() => { const g = SLICR.run.g; SLICR.view.play(SLICR.botMove(g, SLICR.bestMove(g))); SLICR.refresh(); if (SLICR.view.idle) throw new Error('already landed'); const u = document.querySelector('.pw.u'); u.click(); u.click(); });
+  await until(() => SLICR.run.freeUndo === 0); await wait(300); await idle(); assert(a === await state(), 'not undone'); assert(!(await title()), 'a second tap asked for an ad'); assert(await drawn());
+});
 await test('the next undo asks first, and only then plays an ad', async () => {
   await move(); await move(); const a = await state(); await move(); const z = await state(); assert(await page.evaluate(() => !!document.querySelector('.pw.u em.ad svg')), 'no ad sign on the button'); await shot(page, 'reward-hud.png');
   await click('.pw.u'); assert(/Undo/.test(await title()), await title()); assert(!(await ads()), 'played without asking'); await wait(500); await shot(page, 'reward-undo.png');

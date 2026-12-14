@@ -96,7 +96,8 @@ function offer(kind, title, text, label, yes, no = () => {}, cls = '') {
 }
 platform.onrewards = () => { if (screen === 'play' && run && !run.g.over) refresh(); };
 function undo() {
-  const g = run?.g; if (!rewarded() || g.over || !g.history.length || !view.idle || view.drag || $('.sheet')) return;
+  const g = run?.g; if (!rewarded() || g.over || !g.history.length || view.drag || $('.sheet')) return;
+  if (!view.idle) { const r = run; if (!r.undoing) { r.undoing = setTimeout(() => { r.undoing = 0; if (run === r) undo(); }, 80); } return; } // tapped while the piece is still landing: wait for it
   if (run.freeUndo > 0) { run.freeUndo--; undoNow(); } else if (canEarn('undo')) offer('undo', 'Undo your last move?', 'It puts your piece back in the tray, and the cube back as it was.', 'Undo', undoNow);
 }
 function undoNow() {
