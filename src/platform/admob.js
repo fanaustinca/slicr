@@ -4,7 +4,7 @@
 import { AdMob, RewardAdPluginEvents as E } from '@capacitor-community/admob';
 const TEST = 'ca-app-pub-3940256099942544/5224354917';
 const UNITS = { undo: TEST, item: TEST, continue: TEST };
-const ready = new Map(), loading = new Set(); let on = false, retry = 0, P = null, finish = null, why = 'Starting';
+const ready = new Map(), loading = new Set(); let on = false, retry = 0, P = null, finish = null, why = '';
 const warn = (e) => { why = String(e?.message || e).slice(0, 120); console.warn('AdMob', why); };
 
 async function load(id) {
