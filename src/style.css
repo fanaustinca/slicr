@@ -72,3 +72,4 @@ input[type=checkbox]{appearance:none;justify-self:end;width:58px;height:32px;bor
 
 .btn.adv{justify-content:flex-start;text-align:left;padding-left:22px}.btn.adv span{display:block;line-height:1.15}.btn.adv small{display:block;margin-top:3px}.chip.near{animation:near 1s ease-in-out infinite alternate}@keyframes near{to{box-shadow:inset 0 0 0 2px var(--gold),0 0 22px -4px var(--gold)}}
 .mapside p{text-shadow:0 1px 5px rgba(0,0,0,.65)}
+.adstate{margin-top:14px;text-align:center;color:var(--mute);font-size:.85em}

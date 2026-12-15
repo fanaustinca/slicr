@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         SplashScreen.installSplashScreen(this);
+        registerPlugin(BuzzPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

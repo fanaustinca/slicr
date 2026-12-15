@@ -4,13 +4,13 @@
 import { AdMob, RewardAdPluginEvents as E } from '@capacitor-community/admob';
 const TEST = 'ca-app-pub-3940256099942544/5224354917';
 const UNITS = { undo: TEST, item: TEST, continue: TEST };
-const ready = new Map(), loading = new Set(); let on = false, retry = 0, P = null, finish = null;
-const warn = (e) => console.warn('AdMob', e?.message || e);
+const ready = new Map(), loading = new Set(); let on = false, retry = 0, P = null, finish = null, why = 'Starting';
+const warn = (e) => { why = String(e?.message || e).slice(0, 120); console.warn('AdMob', why); };
 
 async function load(id) {
   if (!on || ready.has(id) || loading.has(id)) return;
   loading.add(id);
-  try { await AdMob.prepareRewardVideoAd({ adId: id, immersiveMode: true }); ready.set(id, setTimeout(() => { ready.delete(id); load(id); }, 50 * 60000)); /* a loaded ad goes stale after an hour */ P.onrewards?.(); }
+  try { await AdMob.prepareRewardVideoAd({ adId: id, immersiveMode: true }); why = ''; ready.set(id, setTimeout(() => { ready.delete(id); load(id); }, 50 * 60000)); /* a loaded ad goes stale after an hour */ P.onrewards?.(); }
   catch (e) { warn(e); clearTimeout(retry); retry = setTimeout(loadAll, 60000); } // offline or nothing to show: ask again later
   loading.delete(id);
 }
@@ -22,7 +22,7 @@ export async function start(platform) {
   try {
     let info = null; try { info = await AdMob.requestConsentInfo(); if (info.status === 'REQUIRED' && info.isConsentFormAvailable) info = await AdMob.showConsentForm(); } catch (e) { warn(e); }
     if (info?.privacyOptionsRequirementStatus === 'REQUIRED') P.privacy = () => AdMob.showPrivacyOptionsForm().catch(warn);
-    if (!info?.canRequestAds) { setTimeout(start, 120000, platform); return; } // without an answer about consent there are no ads
+    if (!info?.canRequestAds) { why = 'Waiting for the ad privacy answer'; setTimeout(start, 120000, platform); return; } // without an answer about consent there are no ads
     if (on) return;
     let earned = false, seen = false;
     await AdMob.addListener(E.Showed, () => { seen = true; }); await AdMob.addListener(E.Rewarded, () => { earned = true; });
@@ -37,3 +37,5 @@ export async function start(platform) {
   } catch (e) { warn(e); }
 }
 export const isReady = (kind) => ready.has(UNITS[kind]);
+/** For Settings: what the ads are doing, so a phone that never gets one says why. */
+export const adState = () => (ready.size ? 'Ready' : loading.size ? 'Loading' : why ? `Not available: ${why}` : 'Loading');

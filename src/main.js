@@ -67,7 +67,7 @@ if (!skinOpen(SKINS.find((s) => s.id === save.skin) || SKINS[0])) save.skin = 0;
 if (save.tier) stage.setTier(save.tier); stage.ontier = (t) => { save.tier = t; persist(); };
 const applySettings = () => { view.motion = save.set.motion ? 1 : 0.15; view.autoLayer = save.set.auto; view.skin = save.skin; audio.setVol('music', save.set.music); audio.setVol('sfx', save.set.sfx); };
 applySettings();
-function buzz(p) { if (save.set.buzz && ptrTouch) try { navigator.vibrate?.(p); } catch { /* not allowed here */ } }
+function buzz(p) { if (save.set.buzz && ptrTouch) try { if (platform.buzz) platform.buzz(p); else navigator.vibrate?.(p); } catch { /* not allowed here */ } }
 let ptrTouch = false; addEventListener('pointerdown', (e) => { ptrTouch = e.pointerType === 'touch'; }, { capture: true });
 const click = () => { audio.unlock(); audio.sfx('click', { gain: 0.35 }); };
 // ------------------------------------------------------------------ the site around the game: ad breaks, mute switch, gameplay signals
@@ -176,9 +176,9 @@ function classicSheet(gem = save.gemPick || false) {
 function settings(inGame) {
   const c = el('<div class="card"></div>'), s = sheet(c, () => { persist(); s.close(); if (inGame) pause(); }); c.append(head('Settings', s.esc));
   const b = el(`<div class="set"><label>Music<input type="range" min="0" max="1" step=".05" value="${save.set.music}" data-k="music"></label><label>Sound effects<input type="range" min="0" max="1" step=".05" value="${save.set.sfx}" data-k="sfx"></label>
-  <label><span>Screen shake<small>Turn off for calmer effects</small></span><input type="checkbox" data-k="motion" ${save.set.motion ? 'checked' : ''}></label>${navigator.vibrate && matchMedia('(pointer:coarse)').matches ? `<label><span>Vibration<small>A little tap when you place and slice</small></span><input type="checkbox" data-k="buzz" ${save.set.buzz ? 'checked' : ''}></label>` : ''}<label><span>Smart layer<small>Jump to a layer that fits when you pick up a piece</small></span><input type="checkbox" data-k="auto" ${save.set.auto ? 'checked' : ''}></label></div>`);
+  <label><span>Screen shake<small>Turn off for calmer effects</small></span><input type="checkbox" data-k="motion" ${save.set.motion ? 'checked' : ''}></label>${(platform.buzz || navigator.vibrate) && matchMedia('(pointer:coarse)').matches ? `<label><span>Vibration<small>A little tap when you place and slice</small></span><input type="checkbox" data-k="buzz" ${save.set.buzz ? 'checked' : ''}></label>` : ''}<label><span>Smart layer<small>Jump to a layer that fits when you pick up a piece</small></span><input type="checkbox" data-k="auto" ${save.set.auto ? 'checked' : ''}></label></div>`);
   $$('input', b).forEach((i) => { i.oninput = () => { save.set[i.dataset.k] = i.type === 'checkbox' ? i.checked : +i.value; applySettings(); persist(); if (i.dataset.k === 'sfx' || i.type === 'checkbox') audio.sfx('snapGlass', { gain: 0.6 }); }; });
-  c.append(b); if (!inGame) { let sure = false; const w = btn('', 'Erase all progress', () => { if (!sure) { sure = true; w.textContent = 'Tap again to erase everything'; return; } wipe(); applySettings(); title(); }); w.style.marginTop = '20px'; c.append(w); if (platform.privacy) { const p = btn('', 'Ad privacy choices', platform.privacy); p.style.marginTop = '12px'; c.append(p); } }
+  c.append(b); if (!inGame) { let sure = false; const w = btn('', 'Erase all progress', () => { if (!sure) { sure = true; w.textContent = 'Tap again to erase everything'; return; } wipe(); applySettings(); title(); }); w.style.marginTop = '20px'; c.append(w); if (platform.privacy) { const p = btn('', 'Ad privacy choices', platform.privacy); p.style.marginTop = '12px'; c.append(p); } if (platform.adState) { const a = el('<p class="adstate"></p>'); a.textContent = `Ads: ${platform.adState()}`; c.append(a); } }
 }
 function records() {
   const c = el('<div class="card wide"></div>'), s = sheet(c, () => s.close()); c.append(head('Records', () => s.close())); const b = el('<div class="boards"></div>');
@@ -264,6 +264,7 @@ function refresh(first) {
     const k = b.dataset.p; if (!k) { const earn = canEarn('undo'); badge(b, run.freeUndo, earn); b.disabled = !!g.over || !g.history.length || !(run.freeUndo || earn); return; }
     const n = g.powers[k], earn = canEarn('item'); badge(b, n, earn); b.disabled = !!g.over || !(n || earn); b.classList.toggle('on', view.tool === k);
   });
+  if (!save.seen.ads && $('.pw em.ad')) { save.seen.ads = 1; persist(); toast('ad', 'Free extras', 'Tap the ad mark to watch an ad for one'); }
   const cb = $('.combo'); cb.classList.toggle('on', g.combo > 1 && g.comboLeft > 0); $('span', cb).textContent = `${g.combo}× combo`; $('div', cb).innerHTML = Array.from({ length: g.comboWindow }, (_, i) => `<i class="${i < g.comboLeft ? 'on' : ''}"></i>`).join('');
   const info = $('.info'), chips = [];
   if (run.kind === 'level') {
