@@ -67,7 +67,7 @@ if (!skinOpen(SKINS.find((s) => s.id === save.skin) || SKINS[0])) save.skin = 0;
 if (save.tier) stage.setTier(save.tier); stage.ontier = (t) => { save.tier = t; persist(); };
 const applySettings = () => { view.motion = save.set.motion ? 1 : 0.15; view.autoLayer = save.set.auto; view.skin = save.skin; audio.setVol('music', save.set.music); audio.setVol('sfx', save.set.sfx); };
 applySettings();
-function buzz(p) { if (save.set.buzz && ptrTouch) try { if (platform.buzz) platform.buzz(p); else navigator.vibrate?.(p); } catch { /* not allowed here */ } }
+function buzz(p) { if (save.set.buzz && ptrTouch) try { if (platform.buzz) platform.buzz(p); else navigator.vibrate?.(p.web ?? p); } catch { /* not allowed here */ } }
 let ptrTouch = false; addEventListener('pointerdown', (e) => { ptrTouch = e.pointerType === 'touch'; }, { capture: true });
 const click = () => { audio.unlock(); audio.sfx('click', { gain: 0.35 }); };
 // ------------------------------------------------------------------ the site around the game: ad breaks, mute switch, gameplay signals

@@ -1,4 +1,5 @@
 // Turns game state and its step list into motion: springs, the exploded layer view, drag ghost, clears and all the juice.
+import { clearBuzz } from '../buzz.js';
 import * as THREE from 'three';
 import { LOOK } from './blocks.js';
 import { P } from './fx.js';
@@ -230,7 +231,7 @@ export class BoardView {
       s.gifts.forEach((b, i) => fx.after(0.05 + i * 0.12, () => { const [wx, wy, wz] = this.world(b.x, b.y, b.z); for (const q of PARTY) fx.burst(wx, wy, wz, q, { n: 7, speed: 5.5, size: 0.16, g: 6, up: 2.5, life: 1 }); fx.burst(wx, wy, wz, GOLD, { n: 10, speed: 3.5, type: P.star, size: 0.4, g: 2, life: 1 }); this.snd((a) => { a.sfx('unwrap', { gain: 0.6 }); a.gem(i); }); this.popup({ points: '+750', surge: 'Surge boost!', hammer: 'Hammer!', prism: 'Filler!', swap: 'Swap!' }[b.got], b.x, b.y + i * 0.6, b.z, 'gold', 1.4); if (!this.silent) this.hud.gift?.(b.got); }));
       const Y = this.elev(mainY) + 0.5; stage.addShock(0, Y, 0, 0.9 + big * 0.35); stage.shake = Math.max(stage.shake, (0.5 + big * 0.16) * M); stage.kick = 1; stage.ca = Math.max(stage.ca, (0.5 + big * 0.3) * M); stage.flashTo(this.theme.accent, (0.05 + big * 0.035) * (M ? 1 : 0.4) * (this.theme.soft || 1)); stage.energy = 1;
       if (W === 'ocean') for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28, p = stage.project(Math.cos(a) * g.n * 0.6, Y, Math.sin(a) * g.n * 0.6); stage.water.drop(p.x / stage.w, 1 - p.y / stage.h, 0.07, 0.5); }
-      this.snd((a) => { a.clear(g.n, s.full.length); a.combo(s.combo); }); if (!this.silent) this.hud.buzz?.(s.full.length > 1 || s.combo > 2 ? [25, 30, 45] : 35);
+      this.snd((a) => { a.clear(g.n, s.full.length); a.combo(s.combo); }); if (!this.silent) this.hud.buzz?.(clearBuzz(s.full.length, s.combo));
       this.hold = 0.055; // hit-stop
       this.popup(`+${s.pts.toLocaleString('en')}`, this.c, mainY, this.c, 'points'); if (!this.silent) this.hud.cleared?.(s); this.hud.refresh?.();
     });

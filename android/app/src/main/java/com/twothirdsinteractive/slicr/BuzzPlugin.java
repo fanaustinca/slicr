@@ -27,7 +27,7 @@ public class BuzzPlugin extends Plugin {
         return (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
     }
 
-    /** kind: tick, click, heavy, double, or pattern with ms = [on, off, on, ...] like the web's vibrate(). */
+    /** kind: tick, click, heavy, double; pattern with ms = [on, off, on, ...] like the web's vibrate(); or wave with ms and amp (0..255) per step. */
     @PluginMethod
     public void play(PluginCall call) {
         try {
@@ -35,7 +35,14 @@ public class BuzzPlugin extends Plugin {
             if (v == null || !v.hasVibrator()) { call.resolve(); return; }
             String kind = call.getString("kind", "click");
             VibrationEffect e = null;
-            if (Build.VERSION.SDK_INT >= 29 && !"pattern".equals(kind)) {
+            if ("wave".equals(kind)) {
+                // strength changing every few ms, so the buzz rises and falls with the sound it goes with
+                JSArray ms = call.getArray("ms"), amp = call.getArray("amp");
+                int n = Math.min(ms.length(), amp.length());
+                long[] t = new long[n]; int[] a = new int[n]; long total = 0;
+                for (int i = 0; i < n; i++) { t[i] = ms.getLong(i); a[i] = Math.max(0, Math.min(255, amp.getInt(i))); total += t[i]; }
+                e = v.hasAmplitudeControl() ? VibrationEffect.createWaveform(t, a, -1) : VibrationEffect.createOneShot(Math.max(20, total / 2), VibrationEffect.DEFAULT_AMPLITUDE);
+            } else if (Build.VERSION.SDK_INT >= 29 && !"pattern".equals(kind)) {
                 int id = "heavy".equals(kind) ? VibrationEffect.EFFECT_HEAVY_CLICK : "double".equals(kind) ? VibrationEffect.EFFECT_DOUBLE_CLICK : "tick".equals(kind) ? VibrationEffect.EFFECT_TICK : VibrationEffect.EFFECT_CLICK;
                 e = VibrationEffect.createPredefined(id);
             } else {
