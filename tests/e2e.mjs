@@ -2,6 +2,8 @@
 import { launch, openPage, serve, shot, test, assert, summary } from './harness.mjs';
 const srv = await serve(), url = `http://127.0.0.1:${srv.address().port}/`, b = await launch();
 const { page, errors, logs } = await openPage(b, url);
+/** Extra windows get the same patience as the main one: on GitHub's machines a second game takes well over 30 s to open. */
+const fresh = async (owner = b) => { const p = await owner.newPage(); p.setDefaultTimeout(+process.env.PTIMEOUT || 240000); if (process.env.SLOW) await p.emulateCPUThrottling(+process.env.SLOW); return p; };
 const until = (fn, ...a) => page.waitForFunction(fn, { timeout: 90000, polling: 50 }, ...a);
 const clickText = (t) => page.evaluate((t) => { const n = [...document.querySelectorAll('button')].filter((x) => x.textContent.includes(t)).at(-1); if (!n) throw new Error('no button ' + t); n.click(); }, t);
 const synced = () => until(() => { const { view, run } = SLICR; if (!view.idle || view.fx.later.length) return false; const g = run.g.grid.filter(Boolean); return g.length === view.ents.size && g.every((c) => { const e = view.ents.get(c.id); return e && e.x === c.x && e.y === c.y && e.z === c.z && e.k === c.k && e.hp === c.hp; }); });
@@ -76,12 +78,15 @@ await test('block styles can be changed in the middle of a game, which then goes
   await page.evaluate(() => SLICR.startLevel(1)); assert(!(await page.$('.tl [aria-label="Block styles"]')), 'offered in a world with its own blocks'); await page.evaluate(() => SLICR.startClassic('beginner'));
 });
 await test('a dare finished in time pays 750 points and a free power-up', async () => {
+  let step = 'start'; try {
   await page.evaluate(() => { SLICR.startClassic('beginner'); }); await until(() => SLICR.view.idle);
-  const before = await page.evaluate(() => { const { run } = SLICR, g = run.g; run.dare = { k: 'cells', n: 1, left: 6, base: g.stats.cells }; run.dareAt = 999; SLICR.refresh(); return { pw: g.powers.hammer + g.powers.prism + g.powers.swap, dares: SLICR.save.stats.dares, surges: SLICR.save.stats.surges }; });
-  assert(await page.$('.chip.dare'), 'dare not shown'); const score = await page.evaluate(() => SLICR.run.g.score); assert(await mouseMove(), 'no move'); await synced();
+  await page.evaluate(() => { window.__toasts = []; new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains('toast')) window.__toasts.push(n.querySelector('b')?.textContent); }).observe(document.body, { childList: true }); }); // a toast can come and go between two looks on a slow machine
+  step = 'dare set'; const before = await page.evaluate(() => { const { run } = SLICR, g = run.g; run.dare = { k: 'cells', n: 1, left: 6, base: g.stats.cells }; run.dareAt = 999; SLICR.refresh(); return { pw: g.powers.hammer + g.powers.prism + g.powers.swap, dares: SLICR.save.stats.dares, surges: SLICR.save.stats.surges }; });
+  assert(await page.$('.chip.dare'), 'dare not shown'); const score = await page.evaluate(() => SLICR.run.g.score); step = 'move'; assert(await mouseMove(), 'no move'); step = 'cube in sync'; await synced();
   const r = await page.evaluate(() => { const { run, save } = SLICR, g = run.g; return { dare: run.dare, pw: g.powers.hammer + g.powers.prism + g.powers.swap, dares: save.stats.dares, score: g.score, surges: save.stats.surges }; });
   assert(!r.dare && r.pw === before.pw + 1 + (r.surges - before.surges) && r.dares === before.dares + 1 && r.score >= score + 750, JSON.stringify(r));
-  await until(() => [...document.querySelectorAll('.toast b')].some((b) => b.textContent === 'Dare won!')); assert(!await page.$('.chip.dare'), 'dare chip still shown');
+  step = 'Dare won! message'; await until(() => window.__toasts.includes('Dare won!')); assert(!await page.$('.chip.dare'), 'dare chip still shown');
+  } catch (e) { throw new Error(`at "${step}": ${e.message}`); }
 });
 for (const [name, id] of [['forest', 8], ['ocean', 21], ['space', 41], ['ember', 63], ['clockwork', 83], ['christmas', 102], ['new year', 122], ['dunes', 150], ['storm', 172], ['glow', 192], ['volt', 212], ['aurora', 232]]) await test(`adventure ${name}: level ${id} plays in sync with the rules`, async () => {
   await page.evaluate((id) => { for (const k of ['tut', 'ice', 'bomb', 'vine', 'bubble', 'hole', 'gem', 'magma', 'gear', 'gift', 'rocket', 'tilt', 'hour', 'storm', 'spore', 'flick', 'frost']) SLICR.save.seen[k] = 1; SLICR.startLevel(id); }, id); await until(() => SLICR.view.idle);
@@ -138,11 +143,11 @@ await test('settings are saved, and erasing progress needs a second tap', async 
   await clickText('Erase all progress'); assert(await page.evaluate(() => SLICR.save.levels[1]?.stars === 2), 'erased on the first tap'); await clickText('Tap again'); await until(() => SLICR.screen === 'title' && !Object.keys(SLICR.save.levels).length && SLICR.save.set.music === 0.7);
 });
 await test('a new player whose system asks for reduced motion starts with screen shake off', async () => {
-  const ctx = await b.createBrowserContext(), p = await ctx.newPage(); await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]); await p.goto(url + '?dev'); await p.waitForFunction(() => window.SLICR?.ready, { timeout: 120000 });
+  const ctx = await b.createBrowserContext(), p = await fresh(ctx); await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]); await p.goto(url + '?dev'); await p.waitForFunction(() => window.SLICR?.ready, { timeout: 120000 });
   const q = await p.evaluate(() => [SLICR.save.set.motion, SLICR.view.motion]); await ctx.close(); await page.bringToFront(); assert(q.join() === 'false,0.15', q.join());
 });
 await test('a broken save does not stop the game: it starts fresh and can play', async () => {
-  const ctx = await b.createBrowserContext(), p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); await p.evaluateOnNewDocument(() => { if (!sessionStorage.x) { sessionStorage.x = 1; localStorage.setItem('slicr.v1', '{"levels":{"1":{"stars":3'); } });
+  const ctx = await b.createBrowserContext(), p = await fresh(ctx), errs = []; p.on('pageerror', (e) => errs.push(e.message)); await p.evaluateOnNewDocument(() => { if (!sessionStorage.x) { sessionStorage.x = 1; localStorage.setItem('slicr.v1', '{"levels":{"1":{"stars":3'); } });
   await p.goto(url + '?dev'); await p.waitForFunction(() => window.SLICR?.ready, { timeout: 120000 }); await p.evaluate(() => SLICR.startClassic('beginner')); await p.waitForFunction(() => SLICR.screen === 'play' && SLICR.run.g.tray.some(Boolean));
   const q = await p.evaluate(() => [Object.keys(SLICR.save.levels).length, SLICR.save.set.music]); await ctx.close(); await page.bringToFront(); assert(q.join() === '0,0.7' && !errs.length, q.join() + ' ' + errs.join());
 });
@@ -155,12 +160,12 @@ await test('keys: P pauses and resumes, Q and E turn the cube, Z and X pick up a
   await page.keyboard.press('x'); assert(await tool() === 'prism', 'X did not pick up the filler'); await page.keyboard.press('Escape'); assert(await tool() === null && !(await page.$('.sheet')), 'Escape did not just drop the filler');
 });
 await test('developer commands are hidden from players', async () => {
-  const p = await b.newPage(); await p.goto(url); await p.waitForSelector('.title .menu'); await new Promise((r) => setTimeout(r, 800)); await p.keyboard.press('`'); const q = await p.evaluate(() => [typeof window.dev, typeof window.SLICR, !!document.querySelector('.devbox')]); await p.close(); await page.bringToFront(); assert(q.join() === 'undefined,undefined,false', q.join());
+  const p = await fresh(); await p.goto(url); await p.waitForSelector('.title .menu'); await new Promise((r) => setTimeout(r, 800)); await p.keyboard.press('`'); const q = await p.evaluate(() => [typeof window.dev, typeof window.SLICR, !!document.querySelector('.devbox')]); await p.close(); await page.bringToFront(); assert(q.join() === 'undefined,undefined,false', q.join());
 });
 await test('installable, and plays with no internet once opened (the home screen app)', async () => {
   const m = await page.evaluate(() => fetch('./manifest.webmanifest').then((r) => r.json())); assert(m.name === 'SLICR' && m.display === 'standalone' && m.icons.length >= 2, 'manifest ' + JSON.stringify(m));
   assert(await page.$('link[rel="apple-touch-icon"]') && await page.$('meta[name="apple-mobile-web-app-capable"]'), 'no iPhone home screen tags');
-  const p = await b.newPage(); await p.goto(url); await p.waitForSelector('.title .menu'); await p.evaluate(() => navigator.serviceWorker.ready); if (!(await p.evaluate(() => !!navigator.serviceWorker.controller))) { await p.reload(); await p.waitForSelector('.title .menu'); } // the first visit is not yet looked after
+  const p = await fresh(); await p.goto(url); await p.waitForSelector('.title .menu'); await p.evaluate(() => navigator.serviceWorker.ready); if (!(await p.evaluate(() => !!navigator.serviceWorker.controller))) { await p.reload(); await p.waitForSelector('.title .menu'); } // the first visit is not yet looked after
   await p.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 30000 });
   await p.setOfflineMode(true); await p.reload(); await p.waitForSelector('.title .menu', { timeout: 30000 });
   await p.evaluate(() => [...document.querySelectorAll('.title .menu button')][0].click()); await p.waitForSelector('.hud .tray', { timeout: 30000 }); await shot(p, 'offline.png');
