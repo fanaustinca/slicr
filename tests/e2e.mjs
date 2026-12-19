@@ -1,7 +1,7 @@
 // Plays the real game in a browser with real pointer input and checks that what is drawn matches the rules engine.
 import { launch, openPage, serve, shot, test, assert, summary } from './harness.mjs';
 const srv = await serve(), url = `http://127.0.0.1:${srv.address().port}/`, b = await launch();
-const { page, errors } = await openPage(b, url);
+const { page, errors, logs } = await openPage(b, url);
 const until = (fn, ...a) => page.waitForFunction(fn, { timeout: 90000, polling: 50 }, ...a);
 const clickText = (t) => page.evaluate((t) => { const n = [...document.querySelectorAll('button')].filter((x) => x.textContent.includes(t)).at(-1); if (!n) throw new Error('no button ' + t); n.click(); }, t);
 const synced = () => until(() => { const { view, run } = SLICR; if (!view.idle || view.fx.later.length) return false; const g = run.g.grid.filter(Boolean); return g.length === view.ents.size && g.every((c) => { const e = view.ents.get(c.id); return e && e.x === c.x && e.y === c.y && e.z === c.z && e.k === c.k && e.hp === c.hp; }); });
@@ -141,8 +141,17 @@ await test('a new player whose system asks for reduced motion starts with screen
   const ctx = await b.createBrowserContext(), p = await ctx.newPage(); await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]); await p.goto(url + '?dev'); await p.waitForFunction(() => window.SLICR?.ready, { timeout: 120000 });
   const q = await p.evaluate(() => [SLICR.save.set.motion, SLICR.view.motion]); await ctx.close(); await page.bringToFront(); assert(q.join() === 'false,0.15', q.join());
 });
+await test('keys: P pauses and resumes, Q and E turn the cube, Z and X pick up and put down a power-up', async () => {
+  await page.evaluate(() => { SLICR.startClassic('beginner'); SLICR.run.g.powers = { hammer: 1, prism: 1, swap: 1 }; SLICR.refresh(); }); await until(() => SLICR.view.idle && !document.querySelector('.sheet'));
+  await page.keyboard.press('p'); await until(() => document.querySelector('.sheet h2')?.textContent === 'Paused'); await page.keyboard.press('p'); await until(() => !document.querySelector('.sheet'));
+  const yaw = await page.evaluate(() => SLICR.stage.tyaw ?? SLICR.stage.yaw); await page.keyboard.press('e'); const turned = await page.evaluate(() => SLICR.stage.tyaw); await page.keyboard.press('q'); const back = await page.evaluate(() => SLICR.stage.tyaw);
+  assert(Math.abs(turned - yaw - Math.PI / 2) < 1e-6 && Math.abs(back - yaw) < 1e-6, `${yaw} ${turned} ${back}`);
+  const tool = () => page.evaluate(() => SLICR.view.tool); await page.keyboard.press('z'); assert(await tool() === 'hammer', 'Z did not pick up the hammer'); await page.keyboard.press('z'); assert(await tool() === null, 'Z again did not put it down');
+  await page.keyboard.press('x'); assert(await tool() === 'prism', 'X did not pick up the filler'); await page.keyboard.press('Escape'); assert(await tool() === null && !(await page.$('.sheet')), 'Escape did not just drop the filler');
+});
 await test('developer commands are hidden from players', async () => {
   const p = await b.newPage(); await p.goto(url); await p.waitForSelector('.title .menu'); await new Promise((r) => setTimeout(r, 800)); await p.keyboard.press('`'); const q = await p.evaluate(() => [typeof window.dev, typeof window.SLICR, !!document.querySelector('.devbox')]); await p.close(); await page.bringToFront(); assert(q.join() === 'undefined,undefined,false', q.join());
 });
 await test('no console errors during the whole run', async () => assert(!errors.length, errors.join('\n')));
+await test('three.js has no warnings about how a world or block is built', async () => { const w = logs.filter((l) => l.startsWith('[warn] THREE.')); assert(!w.length, w.join('\n')); });
 await b.close(); srv.close(); process.exit(summary() ? 1 : 0);
