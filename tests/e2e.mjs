@@ -123,6 +123,12 @@ await test('scores from the old endless rules are kept apart', async () => {
   await page.evaluateOnNewDocument((v) => { if (!sessionStorage.old) { sessionStorage.old = 1; localStorage.setItem('slicr.v1', v); } }, r); await page.reload(); await until(() => window.SLICR?.ready);
   const q = await page.evaluate(() => [SLICR.save.oldBest['classic-beginner'], Object.keys(SLICR.save.boards).length]); assert(q[0] === 78000000 && q[1] === 0, JSON.stringify(q));
 });
+await test('settings are saved, and erasing progress needs a second tap', async () => {
+  await page.evaluate(() => { SLICR.title(); SLICR.save.levels[1] = { stars: 2, score: 5, moves: 9 }; }); await page.click('.corner [aria-label="Settings"]'); await page.waitForSelector('.set input[data-k=music]');
+  await page.evaluate(() => { const m = document.querySelector('.set input[data-k=music]'); m.value = '0.25'; m.dispatchEvent(new Event('input')); const a = document.querySelector('.set input[data-k=auto]'); a.checked = !a.checked; a.dispatchEvent(new Event('input')); });
+  const kept = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('slicr.v1')); return [s.set.music, s.set.auto === SLICR.save.set.auto, SLICR.view.autoLayer === SLICR.save.set.auto]; }); assert(kept.join() === '0.25,true,true', kept.join());
+  await clickText('Erase all progress'); assert(await page.evaluate(() => SLICR.save.levels[1]?.stars === 2), 'erased on the first tap'); await clickText('Tap again'); await until(() => SLICR.screen === 'title' && !Object.keys(SLICR.save.levels).length && SLICR.save.set.music === 0.7);
+});
 await test('developer commands are hidden from players', async () => {
   const p = await b.newPage(); await p.goto(url); await p.waitForSelector('.title .menu'); await new Promise((r) => setTimeout(r, 800)); await p.keyboard.press('`'); const q = await p.evaluate(() => [typeof window.dev, typeof window.SLICR, !!document.querySelector('.devbox')]); await p.close(); await page.bringToFront(); assert(q.join() === 'undefined,undefined,false', q.join());
 });
