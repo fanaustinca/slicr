@@ -3,7 +3,7 @@
   "version": "1.4.0",
   "private": true,
   "type": "module",
-  "description": "SLICR: a 3D glass block-blast puzzle with classic, gem, daily and a 100-level adventure plus seasonal worlds",
+  "description": "SLICR: a 3D glass block-blast puzzle with classic, gem, daily and a 200-level adventure plus seasonal worlds",
   "scripts": {
     "dev": "vite --port 8961 --host",
     "build": "vite build",

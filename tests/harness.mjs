@@ -62,6 +62,7 @@ export async function openPage(browser, url, { width = 1280, height = 720 } = {}
   page.on('console', (m) => { const t = m.text(); logs.push(`[${m.type()}] ${t}`); if (m.type() === 'error') errors.push(t); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.setDefaultTimeout(+process.env.PTIMEOUT || 240000);
+  if (process.env.SLOW) await page.emulateCPUThrottling(+process.env.SLOW); // SLOW=4 acts like the slower GitHub machines
   await page.goto(url + (url.includes('?') ? '' : '?dev'), { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.bringToFront();
   await page.waitForFunction(() => window.SLICR && window.SLICR.ready, { timeout: 120000 });
