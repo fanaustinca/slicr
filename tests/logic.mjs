@@ -4,7 +4,9 @@ import { Game, CLASSIC, DEBUT, FOOTPRINTS } from '../src/core/game.js';
 import { SHAPES, rotateCells, orientations } from '../src/core/pieces.js';
 import { LEVELS, WORLDS, ORDER, MAIN_LEVELS, nextLevel, levelConfig, seasonLeft } from '../src/core/levels.js';
 import { playOut, botTurn } from '../src/core/bot.js';
-import { SONGS, parseBar, chord } from '../src/songs.js';
+import { SONGS, KITS, parseBar, chord } from '../src/songs.js';
+import { INSTR, DRUMS, SFX } from '../src/dsp.js';
+import { LEVEL, WORLD } from '../src/audio.js';
 let n = 0, bad = 0; const t = (name, f) => { try { f(); n++; console.log('  ✓ ' + name); } catch (e) { bad++; console.log('  ✗ ' + name + '\n     ' + e.message); } };
 const mk = (cfg = {}) => new Game({ n: 4, h: 4, ...cfg }, 7);
 const fill = (g, y, skip = [], o = () => ({})) => { for (let z = 0; z < g.n; z++) for (let x = 0; x < g.n; x++) if (g.mask[z * g.n + x] && !skip.some(([a, b]) => a === x && b === z) && !g.at(x, y, z)) g.put(x, y, z, o(x, z)); };
@@ -51,5 +53,7 @@ t('no mode and no level can deal a piece that never fits its cube', () => { cons
   for (const d of Object.values(CLASSIC)) for (const extra of [{}, DEBUT]) for (const level of [1, 2, 5, 9, 20]) { const g = new Game({ ...d, ...extra }, level); g.level = level; for (const k of Object.keys(g.pool())) assert.ok(ok(g, SHAPES[k].rots[0]), `${d.label} ${k}`); for (const score of [0, 15000, 25000]) for (let i = 0; i < 30; i++) { g.score = score; g.deal(); for (const p of g.tray) assert.ok(ok(g, p.cells), `${d.label} dealt ${p.shape}`); } }
   for (const l of LEVELS) { const g = new Game(levelConfig(l.id), 3); assert.ok(Object.keys(g.pool()).length > 3); for (const k of Object.keys(g.pool())) assert.ok(ok(g, SHAPES[k].rots[0]), `level ${l.id} ${k}`); } });
 t('songs: every bar is exactly 16 steps with a valid chord', () => { for (const s of Object.values(SONGS)) for (const k of 'AB') { assert.equal(s[k].ch.split(' ').map(chord).length, 8); for (const b of s[k].mel) assert.equal(parseBar(b).reduce((a, x) => a + x.len, 0), 16); } });
+t('songs and worlds only use sounds that exist, so no part of a song plays silent', () => { for (const [id, s] of Object.entries(SONGS)) { for (const [part, inst] of Object.entries(s.band)) if (part !== 'kit') { assert.ok(INSTR[inst], `${id} ${part} ${inst}`); assert.ok(LEVEL[inst] > 0, `${id} ${inst} has no level`); } assert.ok(KITS[s.band.kit], `${id} kit ${s.band.kit}`); for (const d in KITS[s.band.kit]) { assert.ok(DRUMS[d], `${s.band.kit} ${d}`); assert.equal(KITS[s.band.kit][d].length, 16, `${s.band.kit} ${d}`); } }
+  assert.ok(INSTR.chime && LEVEL.chime && INSTR.epiano && LEVEL.epiano); for (const w of ['classic', ...WORLDS.map((w) => w.id)]) { assert.ok(WORLD[w], w); for (const k of WORLD[w]) assert.ok(SFX[k], `${w} ${k}`); assert.ok(SONGS[w], `song for ${w}`); } });
 t('every level is winnable within its own limits', () => { for (const l of LEVELS) { let w = 0; for (let s = 0; s < 8 && !w; s++) if (playOut(new Game(levelConfig(l.id), 500 + s), 260).over === 'win') w++; assert.ok(w, `level ${l.id} ${l.name} was never won`); } });
 console.log(`\n${n} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

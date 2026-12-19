@@ -11,6 +11,8 @@ A 3D glass block puzzle for the browser. Fill a flat layer of the cube and a bla
 - **Adventure**: 200 levels in ten worlds, plus two seasonal worlds of 20 levels, each with its own rule, scenery, block material, song and sounds.
   - Mosswood: creeping vines. Coral Deep: bubbles that float up. Starfall: black holes that swallow neighbours.
   - Emberforge: magma that melts down a layer at a time. Brasswork: gears that make whole layers turn.
+  - Sunscar: hourglasses that crumble when their sand runs out. Thunderhead: storm blocks whose lightning fills gaps. Glowdeep: spores that grow caps beside them.
+  - Voltline: flicker blocks that switch off and on. Northreach: frost hearts that freeze their neighbours.
   - Seasonal, open 1 December to 15 January and not counted in the level total: Winterlight (Christmas) has presents to open, Midnight (New Year) has rockets that clear their column.
 
 In the endless modes a **lifeline** turns up two or three times a game: just before you run out of room you get a golden piece cut to finish a layer.
@@ -26,6 +28,10 @@ In the endless modes a **lifeline** turns up two or three times a game: just bef
 | Power-ups | buttons on the left | `Z` `X` `C` |
 | Pause | button at the top | `P` |
 
+## Offline app (iPhone, iPad, Android, computers)
+
+The website installs as an app that plays with no internet. On iPhone or iPad, open the site in Safari or Chrome, tap Share, then **Add to Home Screen**. On Android or a computer, use Chrome's **Install** option. After the first visit, every file is saved on the device (`pwa/sw.js`), and a new version is picked up the next time the app opens online. The installed app keeps its own progress, separate from the browser tab. Only the plain website build has this. The portal and Android builds leave it out (`pwa/plugin.js`).
+
 ## Android
 The app is the same game inside Capacitor (`android/`, `src/platform/android.js`). GitHub builds it (workflow *Android app*), plays it on an emulated phone (`tests/android.mjs`) and keeps the APK and the unsigned store bundle as artifacts. `npm run android` refreshes the web part; `node tools/icons.mjs` redraws the icons.
 
@@ -40,7 +46,7 @@ GPU=1 npm run shots -- title classic l30 clear --tag review
 ```
 - `src/core/`: the rules, with no DOM or rendering. Every turn returns a list of steps.
 - `src/render/`: Three.js. `blocks.js` is the ray-cast glass shader, `stage.js` has the water simulation and post effects, `view.js` plays the steps back.
-- `src/dsp.js`, `src/songs.js`, `src/audio.js`: every sound and all ten songs are synthesized on load; there are no audio files.
+- `src/dsp.js`, `src/songs.js`, `src/audio.js`: every sound and every song is synthesized on load; there are no audio files.
 
 ## Game portals
 Work on `main` only. The `crazygames` and `poki` branches hold the same code with a different `platform.json`, and GitHub merges every tested push to `main` into them by itself. Each run keeps the finished builds as the artifacts `slicr-crazygames` and `slicr-poki`.
