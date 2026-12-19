@@ -157,6 +157,15 @@ await test('keys: P pauses and resumes, Q and E turn the cube, Z and X pick up a
 await test('developer commands are hidden from players', async () => {
   const p = await b.newPage(); await p.goto(url); await p.waitForSelector('.title .menu'); await new Promise((r) => setTimeout(r, 800)); await p.keyboard.press('`'); const q = await p.evaluate(() => [typeof window.dev, typeof window.SLICR, !!document.querySelector('.devbox')]); await p.close(); await page.bringToFront(); assert(q.join() === 'undefined,undefined,false', q.join());
 });
+await test('installable, and plays with no internet once opened (the home screen app)', async () => {
+  const m = await page.evaluate(() => fetch('./manifest.webmanifest').then((r) => r.json())); assert(m.name === 'SLICR' && m.display === 'standalone' && m.icons.length >= 2, 'manifest ' + JSON.stringify(m));
+  assert(await page.$('link[rel="apple-touch-icon"]') && await page.$('meta[name="apple-mobile-web-app-capable"]'), 'no iPhone home screen tags');
+  const p = await b.newPage(); await p.goto(url); await p.waitForSelector('.title .menu'); await p.evaluate(() => navigator.serviceWorker.ready); if (!(await p.evaluate(() => !!navigator.serviceWorker.controller))) { await p.reload(); await p.waitForSelector('.title .menu'); } // the first visit is not yet looked after
+  await p.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 30000 });
+  await p.setOfflineMode(true); await p.reload(); await p.waitForSelector('.title .menu', { timeout: 30000 });
+  await p.evaluate(() => [...document.querySelectorAll('.title .menu button')][0].click()); await p.waitForSelector('.hud .tray', { timeout: 30000 }); await shot(p, 'offline.png');
+  const n = await p.evaluate(() => caches.keys().then((k) => k.length)); await p.setOfflineMode(false); await p.close(); return `${n} saved copy`;
+});
 await test('no console errors during the whole run', async () => assert(!errors.length, errors.join('\n')));
 await test('three.js has no warnings about how a world or block is built', async () => { const w = logs.filter((l) => l.startsWith('[warn] THREE.')); assert(!w.length, w.join('\n')); });
 await b.close(); srv.close(); process.exit(summary() ? 1 : 0);

@@ -28,6 +28,10 @@ In the endless modes a **lifeline** turns up two or three times a game: just bef
 | Power-ups | buttons on the left | `Z` `X` `C` |
 | Pause | button at the top | `P` |
 
+## Offline app (iPhone, iPad, Android, computers)
+
+The website installs as an app that plays with no internet. On iPhone or iPad, open the site in Safari or Chrome, tap Share, then **Add to Home Screen**. On Android or a computer, use Chrome's **Install** option. After the first visit, every file is saved on the device (`pwa/sw.js`), and a new version is picked up the next time the app opens online. The installed app keeps its own progress, separate from the browser tab. Only the plain website build has this. The portal and Android builds leave it out (`pwa/plugin.js`).
+
 ## Android
 The app is the same game inside Capacitor (`android/`, `src/platform/android.js`). GitHub builds it (workflow *Android app*), plays it on an emulated phone (`tests/android.mjs`) and keeps the APK and the unsigned store bundle as artifacts. `npm run android` refreshes the web part; `node tools/icons.mjs` redraws the icons.
 
