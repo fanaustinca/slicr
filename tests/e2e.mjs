@@ -141,6 +141,11 @@ await test('a new player whose system asks for reduced motion starts with screen
   const ctx = await b.createBrowserContext(), p = await ctx.newPage(); await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]); await p.goto(url + '?dev'); await p.waitForFunction(() => window.SLICR?.ready, { timeout: 120000 });
   const q = await p.evaluate(() => [SLICR.save.set.motion, SLICR.view.motion]); await ctx.close(); await page.bringToFront(); assert(q.join() === 'false,0.15', q.join());
 });
+await test('a broken save does not stop the game: it starts fresh and can play', async () => {
+  const ctx = await b.createBrowserContext(), p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); await p.evaluateOnNewDocument(() => { if (!sessionStorage.x) { sessionStorage.x = 1; localStorage.setItem('slicr.v1', '{"levels":{"1":{"stars":3'); } });
+  await p.goto(url + '?dev'); await p.waitForFunction(() => window.SLICR?.ready, { timeout: 120000 }); await p.evaluate(() => SLICR.startClassic('beginner')); await p.waitForFunction(() => SLICR.screen === 'play' && SLICR.run.g.tray.some(Boolean));
+  const q = await p.evaluate(() => [Object.keys(SLICR.save.levels).length, SLICR.save.set.music]); await ctx.close(); await page.bringToFront(); assert(q.join() === '0,0.7' && !errs.length, q.join() + ' ' + errs.join());
+});
 await test('keys: P pauses and resumes, Q and E turn the cube, Z and X pick up and put down a power-up', async () => {
   await page.evaluate(() => { SLICR.startClassic('beginner'); SLICR.run.g.powers = { hammer: 1, prism: 1, swap: 1 }; SLICR.refresh(); }); await until(() => SLICR.view.idle && !document.querySelector('.sheet'));
   await page.keyboard.press('p'); await until(() => document.querySelector('.sheet h2')?.textContent === 'Paused'); await page.keyboard.press('p'); await until(() => !document.querySelector('.sheet'));
