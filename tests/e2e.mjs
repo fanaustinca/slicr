@@ -137,6 +137,10 @@ await test('settings are saved, and erasing progress needs a second tap', async 
   const kept = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('slicr.v1')); return [s.set.music, s.set.auto === SLICR.save.set.auto, SLICR.view.autoLayer === SLICR.save.set.auto]; }); assert(kept.join() === '0.25,true,true', kept.join());
   await clickText('Erase all progress'); assert(await page.evaluate(() => SLICR.save.levels[1]?.stars === 2), 'erased on the first tap'); await clickText('Tap again'); await until(() => SLICR.screen === 'title' && !Object.keys(SLICR.save.levels).length && SLICR.save.set.music === 0.7);
 });
+await test('a new player whose system asks for reduced motion starts with screen shake off', async () => {
+  const ctx = await b.createBrowserContext(), p = await ctx.newPage(); await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]); await p.goto(url + '?dev'); await p.waitForFunction(() => window.SLICR?.ready, { timeout: 120000 });
+  const q = await p.evaluate(() => [SLICR.save.set.motion, SLICR.view.motion]); await ctx.close(); await page.bringToFront(); assert(q.join() === 'false,0.15', q.join());
+});
 await test('developer commands are hidden from players', async () => {
   const p = await b.newPage(); await p.goto(url); await p.waitForSelector('.title .menu'); await new Promise((r) => setTimeout(r, 800)); await p.keyboard.press('`'); const q = await p.evaluate(() => [typeof window.dev, typeof window.SLICR, !!document.querySelector('.devbox')]); await p.close(); await page.bringToFront(); assert(q.join() === 'undefined,undefined,false', q.join());
 });
