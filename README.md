@@ -11,6 +11,8 @@ A 3D glass block puzzle for the browser. Fill a flat layer of the cube and a bla
 - **Adventure**: 200 levels in ten worlds, plus two seasonal worlds of 20 levels, each with its own rule, scenery, block material, song and sounds.
   - Mosswood: creeping vines. Coral Deep: bubbles that float up. Starfall: black holes that swallow neighbours.
   - Emberforge: magma that melts down a layer at a time. Brasswork: gears that make whole layers turn.
+  - Sunscar: hourglasses that crumble when their sand runs out. Thunderhead: storm blocks whose lightning fills gaps. Glowdeep: spores that grow caps beside them.
+  - Voltline: flicker blocks that switch off and on. Northreach: frost hearts that freeze their neighbours.
   - Seasonal, open 1 December to 15 January and not counted in the level total: Winterlight (Christmas) has presents to open, Midnight (New Year) has rockets that clear their column.
 
 In the endless modes a **lifeline** turns up two or three times a game: just before you run out of room you get a golden piece cut to finish a layer.
