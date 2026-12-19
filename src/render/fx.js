@@ -29,7 +29,7 @@ export class Fx {
         gl_FragColor=vec4(c*(add+cov)*a,cov*a); }`,
     }), 3600, { iPos: 4, iCol: 4, iVel: 4 }, 9);
 
-    const tet = new THREE.TetrahedronGeometry(0.5, 0).toNonIndexed(); tet.scale(1, 0.55, 0.8); tet.computeVertexNormals();
+    const tet = new THREE.TetrahedronGeometry(0.5, 0); // already non-indexed tet.scale(1, 0.55, 0.8); tet.computeVertexNormals();
     this.si = new Inst(scene, tet, new THREE.ShaderMaterial({
       ...PREMUL, side: THREE.DoubleSide, uniforms: shared,
       vertexShader: `attribute vec4 iPos; attribute vec4 iCol; attribute vec4 iRot; varying vec3 vN,vV; varying vec4 vC;

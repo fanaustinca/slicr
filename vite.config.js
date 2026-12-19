@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
+import pwa from './pwa/plugin.js';
 
 // Which site (or the android app) this build is for. platform.json is the only file that differs between the main, crazygames and poki branches.
 const target = process.env.PLATFORM || JSON.parse(fs.readFileSync('platform.json', 'utf8')).target;
@@ -11,6 +12,6 @@ export default defineConfig({
   resolve: { alias: { '#platform': new URL(`./src/platform/${target}.js`, import.meta.url).pathname } },
   // portal builds ship without any developer tools; DEVTOOLS=1 puts them back for the automated tests
   define: { __DEVTOOLS__: JSON.stringify(target === 'web' || process.env.DEVTOOLS === '1') },
-  plugins: [{ name: 'portal-sdk', transformIndexHtml: () => (SDK ? [{ tag: 'script', attrs: { src: SDK }, injectTo: 'head-prepend' }] : []) }],
+  plugins: [{ name: 'portal-sdk', transformIndexHtml: () => (SDK ? [{ tag: 'script', attrs: { src: SDK }, injectTo: 'head-prepend' }] : []) }, pwa(target === 'web')],
   build: { target: 'es2022', chunkSizeWarningLimit: 4000, outDir: process.env.OUT || 'dist' },
 });
