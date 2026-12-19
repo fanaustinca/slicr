@@ -40,7 +40,7 @@ GPU=1 npm run shots -- title classic l30 clear --tag review
 ```
 - `src/core/`: the rules, with no DOM or rendering. Every turn returns a list of steps.
 - `src/render/`: Three.js. `blocks.js` is the ray-cast glass shader, `stage.js` has the water simulation and post effects, `view.js` plays the steps back.
-- `src/dsp.js`, `src/songs.js`, `src/audio.js`: every sound and all ten songs are synthesized on load; there are no audio files.
+- `src/dsp.js`, `src/songs.js`, `src/audio.js`: every sound and every song is synthesized on load; there are no audio files.
 
 ## Game portals
 Work on `main` only. The `crazygames` and `poki` branches hold the same code with a different `platform.json`, and GitHub merges every tested push to `main` into them by itself. Each run keeps the finished builds as the artifacts `slicr-crazygames` and `slicr-poki`.
