@@ -2,8 +2,8 @@
 import { SR, impulse, jobs, renderJob } from './dsp.js';
 import { SONGS, KITS, chord, parseBar, midi } from './songs.js';
 const PENT = { maj: [0, 2, 4, 7, 9], min: [0, 3, 5, 7, 10] };
-const WORLD = { classic: ['snapGlass', 'shatter'], forest: ['snapWood', 'woodcrash'], ocean: ['snapWater', 'splash'], space: ['snapSynth', 'zap'], ember: ['snapStone', 'quake'], clock: ['snapBrass', 'clank'], xmas: ['snapSnow', 'jingle'], newyear: ['snapPop', 'firework'], dunes: ['snapSand', 'sandfall'], storm: ['snapStorm', 'thunder'], glow: ['snapCap', 'sporeburst'], volt: ['snapVolt', 'powercut'], aurora: ['snapFrost', 'glacier'] };
-const LEVEL = { kalimba: 0.66, marimba: 0.56, epiano: 0.52, steel: 0.54, pluck: 0.5, lead: 0.36, flute: 0.2, pad: 0.17, punch: 0.36, round: 0.4, drive: 0.34, chime: 0.44, oud: 0.5 };
+export const WORLD = { classic: ['snapGlass', 'shatter'], forest: ['snapWood', 'woodcrash'], ocean: ['snapWater', 'splash'], space: ['snapSynth', 'zap'], ember: ['snapStone', 'quake'], clock: ['snapBrass', 'clank'], xmas: ['snapSnow', 'jingle'], newyear: ['snapPop', 'firework'], dunes: ['snapSand', 'sandfall'], storm: ['snapStorm', 'thunder'], glow: ['snapCap', 'sporeburst'], volt: ['snapVolt', 'powercut'], aurora: ['snapFrost', 'glacier'] };
+export const LEVEL = { kalimba: 0.66, marimba: 0.56, epiano: 0.52, steel: 0.54, pluck: 0.5, lead: 0.36, flute: 0.2, pad: 0.17, punch: 0.36, round: 0.4, drive: 0.34, chime: 0.44, oud: 0.5 };
 
 export class AudioEngine {
   constructor() { this.raw = {}; this.bufs = {}; this.ctx = null; this.vol = { music: 0.7, sfx: 0.9 }; this.intensity = 0; this.song = null; this.beatAt = []; this.world = 'classic'; this.queue = this.renderAll(); }
