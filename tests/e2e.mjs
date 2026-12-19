@@ -63,6 +63,11 @@ await test('losing shows results, saves the score and flags a new record', async
   const score = await page.evaluate(() => { const g = SLICR.run.g; g.powers = { hammer: 0, prism: 0, swap: 0 }; g.over = null; return g.score; }); await page.keyboard.press('Escape'); await clickText('End run'); await page.waitForSelector('.res .rec', { timeout: 60000 });
   assert(await page.evaluate((s) => SLICR.save.boards['classic-beginner'][0].score === s, score), 'score not saved'); await new Promise((r) => setTimeout(r, 900)); await shot(page, 'record.png');
 });
+await test('a daily cube that ends after midnight still counts towards the streak', async () => {
+  await page.evaluate(() => { SLICR.save.daily = { last: '2026-12-17', streak: 4 }; SLICR.daily(); }); await until(() => SLICR.screen === 'play' && SLICR.run.kind === 'daily');
+  await page.evaluate(() => { SLICR.run.date = '2026-12-18'; SLICR.run.g.powers = { hammer: 0, prism: 0, swap: 0 }; }); await page.keyboard.press('Escape'); await clickText('End run'); await page.waitForSelector('.res', { timeout: 60000 });
+  const d = await page.evaluate(() => JSON.stringify(SLICR.save.daily)); assert(d === '{"last":"2026-12-18","streak":5}', d);
+});
 await test('block styles can be changed in the middle of a game, which then goes on', async () => {
   await page.evaluate(() => { SLICR.startClassic('beginner'); SLICR.save.dev = true; }); await until(() => SLICR.view.idle); const was = await page.evaluate(() => JSON.stringify([SLICR.run.g.score, SLICR.run.g.moves, SLICR.save.skin]));
   await page.click('.tl [aria-label="Block styles"]'); await until(() => document.querySelectorAll('.skin').length > 5); await page.evaluate(() => document.querySelectorAll('.skin')[3].click()); await shot(page, 'styles-in-game.png');
